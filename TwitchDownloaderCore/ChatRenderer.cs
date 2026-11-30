@@ -1734,9 +1734,10 @@ namespace TwitchDownloaderCore
 
         private void DrawUsername(Comment comment, List<SectionImage> sectionImages, ref Point drawPos, Point defaultPos, bool appendColon = true, SKColor? colorOverride = null, int commentIndex = 0)
         {
+            var username = comment.commenter.display_name;
             var userColor = colorOverride ?? (comment.message.user_color is not null
                 ? SKColor.Parse(comment.message.user_color)
-                : DefaultUsernameColors[Math.Abs(comment.commenter.display_name.GetHashCode()) % DefaultUsernameColors.Length]);
+                : DefaultUsernameColors[Math.Abs(username.GetHashCode()) % DefaultUsernameColors.Length]);
 
             if (colorOverride is null && renderOptions.AdjustUsernameVisibility)
             {
@@ -1744,20 +1745,18 @@ namespace TwitchDownloaderCore
                 userColor = AdjustUsernameVisibility(userColor, backgroundColor);
             }
 
-            var userPaint = comment.commenter.display_name.Any(IsNotAscii)
-                ? GetFallbackFont(comment.commenter.display_name.First(IsNotAscii))
+            var userPaint = username.Any(IsNotAscii) && !nameFont.ContainsGlyphs(username)
+                ? GetFallbackFont(username.First(IsNotAscii))
                 : nameFont;
 
             userPaint.Color = userColor;
-            var userName = appendColon
-                ? comment.commenter.display_name + ":"
-                : comment.commenter.display_name;
+            var usernameText = appendColon ? username + ":" : username;
 
             // Center the username using its own font metrics so a scaled username font stays vertically
             // centered within the section, then restore drawPos.Y for the message text that follows.
             int savedY = drawPos.Y;
             drawPos.Y = _usernameCenteredY;
-            DrawText(userName, userPaint, true, sectionImages, ref drawPos, defaultPos, false);
+            DrawText(usernameText, userPaint, true, sectionImages, ref drawPos, defaultPos, false);
             drawPos.Y = savedY;
         }
 
