@@ -19,11 +19,22 @@ namespace TwitchDownloaderCore
         private readonly ITaskProgress _progress;
         private readonly string _cacheDir;
 
-        private static readonly HttpClient HttpClient = new()
+        private static readonly HttpClient HttpClient = new(new PreferHttp2Handler())
         {
             BaseAddress = new Uri("https://gql.twitch.tv/gql"),
             DefaultRequestHeaders = { { "Client-ID", "kd1unb4b3q4t58fwlpcbzcbnm76a8fp" } }
         };
+
+        // Chat rate limit (#1685): Twitch allows ~100 comment operations per ~10s per IP (each op in
+        // a batch counts), then returns HTTP 200 with an empty page until the ~10s window resets,
+        // which used to cut multi-threaded downloads short. Wait just past the window, and fail
+        // loudly after 6 waits in a row instead of silently saving a partial chat.
+        private static readonly TimeSpan RateLimitWait = TimeSpan.FromSeconds(10.5);
+        private const int MAX_RATE_LIMIT_RETRIES = 6;
+        private volatile bool _receivedAnyComments;
+        private int _rateLimitWarningLogged;
+        private readonly SemaphoreSlim _noChatCheckLock = new(1, 1);
+        private bool _confirmedNoChat;
 
         private enum DownloadType
         {
@@ -49,6 +60,7 @@ namespace TwitchDownloaderCore
             string cursor = "";
             double errorCount = 0;
             double nullCount = 0;
+            int rateLimitCount = 0;
 
             while (runToEnd || latestMessage < videoEnd)
             {
@@ -94,7 +106,7 @@ namespace TwitchDownloaderCore
                 }
 
                 // video.comments can be null for some dumb reason
-                if (commentResponse.data.video.comments?.edges is null)
+                if (commentResponse.data?.video?.comments?.edges is null)
                 {
                     if (++nullCount > 10)
                     {
@@ -104,6 +116,41 @@ namespace TwitchDownloaderCore
                     _progress.LogVerbose($"Received null comment list at {latestMessage}s ({cursor}) in range {downloadRange}. Current null factor: {nullCount}.");
                     await Task.Delay((int)(100 * nullCount), cancellationToken);
                     continue;
+                }
+
+                // A chatless video and a rate-limited request return the exact same empty page
+                // (byte for byte), so the response alone can't tell them apart.
+                var commentPage = commentResponse.data.video.comments;
+                if (commentPage.edges.Count == 0 && !commentPage.pageInfo.hasNextPage && !commentPage.pageInfo.hasPreviousPage)
+                {
+                    // Once we've seen any chat for this video, an empty page can only be the rate limit
+                    // (a real last page still has messages, and asking past the end returns an error).
+                    // Otherwise, probe Twitch to confirm whether the video actually has no chat.
+                    if (!_receivedAnyComments && await ConfirmNoChat(videoId, videoStart, cancellationToken))
+                    {
+                        _progress.LogVerbose($"No chat found for {videoId} in range {downloadRange}.");
+                        break;
+                    }
+
+                    if (++rateLimitCount > MAX_RATE_LIMIT_RETRIES)
+                    {
+                        throw new Exception("Twitch kept limiting chat requests and the download could not continue. Try again in a minute, or reduce your download threads.");
+                    }
+
+                    if (Interlocked.Exchange(ref _rateLimitWarningLogged, 1) == 0)
+                    {
+                        _progress.LogWarning("Twitch is temporarily limiting chat requests, so this download will pause briefly and continue automatically. Reducing your download threads can help avoid this.");
+                    }
+
+                    _progress.LogVerbose($"Rate limited at {latestMessage}s ({cursor}) in range {downloadRange}. Waiting {RateLimitWait.TotalSeconds}s, attempt {rateLimitCount}.");
+                    await Task.Delay(RateLimitWait, cancellationToken);
+                    continue;
+                }
+
+                rateLimitCount = 0;
+                if (commentPage.edges.Count > 0)
+                {
+                    _receivedAnyComments = true;
                 }
 
                 const double BACK_OFF_FACTOR = 0.1;
@@ -142,6 +189,65 @@ namespace TwitchDownloaderCore
             }
 
             return comments;
+        }
+
+        // Only one section probes at a time, and its "no chat" answer is shared by every section;
+        // otherwise high thread counts would fire enough multi-request probes at once to trip the
+        // rate limit themselves. One check covers the whole video because Twitch only sends this
+        // empty page for chatless videos when not rate limited, and we re-check if any chat arrived.
+        private async Task<bool> ConfirmNoChat(string videoId, int offset, CancellationToken cancellationToken)
+        {
+            await _noChatCheckLock.WaitAsync(cancellationToken);
+            try
+            {
+                if (!_confirmedNoChat && !_receivedAnyComments)
+                {
+                    _confirmedNoChat = !await IsRateLimited(videoId, offset, cancellationToken);
+                }
+
+                return _confirmedNoChat && !_receivedAnyComments;
+            }
+            finally
+            {
+                _noChatCheckLock.Release();
+            }
+        }
+
+        // Batches the real request with a nonsense-cursor probe for the same video.
+        // Normally Twitch rejects the bad cursor with an error (comments: null), but when rate
+        // limited it returns the same empty page instead. So empty + error means no chat, while
+        // empty + empty (or any other surprise) means rate limited. Runs twice because a batch
+        // sent right as the limit trips can split across the boundary.
+        // Note: relies on undocumented Twitch check ordering; revisit here if Twitch changes it.
+        private static async Task<bool> IsRateLimited(string videoId, int offset, CancellationToken cancellationToken)
+        {
+            var offsetRequest = "{\"operationName\":\"VideoCommentsByOffsetOrCursor\",\"variables\":{\"videoID\":\"" + videoId + "\",\"contentOffsetSeconds\":" + offset + "},\"extensions\":{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a\"}}}";
+            var probeRequest = "{\"operationName\":\"VideoCommentsByOffsetOrCursor\",\"variables\":{\"videoID\":\"" + videoId + "\",\"cursor\":\"abc\"},\"extensions\":{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a\"}}}";
+
+            for (var i = 0; i < 2; i++)
+            {
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "");
+                    request.Content = new StringContent("[" + offsetRequest + "," + probeRequest + "]", Encoding.UTF8, "application/json");
+                    using var httpResponse = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                    httpResponse.EnsureSuccessStatusCode();
+                    var responses = await httpResponse.Content.ReadFromJsonAsync<GqlCommentResponse[]>(options: null, cancellationToken);
+
+                    if (responses is not [var target, var probe]
+                        || target?.data?.video?.comments is not { edges.Count: 0, pageInfo: { hasNextPage: false, hasPreviousPage: false } }
+                        || probe?.data?.video is not { comments: null })
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private List<Comment> ConvertComments(CommentVideo video, DateTime videoCreatedAt)

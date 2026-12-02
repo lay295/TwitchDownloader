@@ -23,7 +23,7 @@ namespace TwitchDownloaderCore
 {
     public static partial class TwitchHelper
     {
-        private static readonly HttpClient httpClient = new()
+        private static readonly HttpClient httpClient = new(new PreferHttp2Handler())
         {
             Timeout = TimeSpan.FromSeconds(60)
         };
