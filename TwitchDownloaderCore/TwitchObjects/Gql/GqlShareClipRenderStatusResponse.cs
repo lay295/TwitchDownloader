@@ -44,7 +44,7 @@ namespace TwitchDownloaderCore.TwitchObjects.Gql
 
     public class ShareClipRenderStatusFollowers
     {
-        public long totalCount { get; set; }
+        public long? totalCount { get; set; }
     }
 
     public class ShareClipRenderStatusVideo
