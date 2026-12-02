@@ -73,18 +73,34 @@ namespace TwitchDownloaderCore
             return await response.Content.ReadFromJsonAsync<GqlVideoResponse>();
         }
 
-        public static async Task<GqlVideoTokenResponse> GetVideoToken(long videoId, string authToken)
+        public static Task<GqlVideoTokenResponse> GetVideoToken(long videoId, string authToken) => GetVideoToken(videoId, authToken, httpClient);
+
+        internal static async Task<GqlVideoTokenResponse> GetVideoToken(long videoId, string authToken, HttpClient client)
         {
-            var request = new HttpRequestMessage()
+            var originalRequest = $$$"""{"operationName":"PlaybackAccessToken_Template","query":"query PlaybackAccessToken_Template($login: String!, $isLive: Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) {  streamPlaybackAccessToken(channelName: $login, params: {platform: \"web\", playerBackend: \"mediaplayer\", playerType: $playerType}) @include(if: $isLive) {    value    signature    __typename  }  videoPlaybackAccessToken(id: $vodID, params: {platform: \"web\", playerBackend: \"mediaplayer\", playerType: $playerType}) @include(if: $isVod) {    value    signature    __typename  }}","variables":{"isLive":false,"login":"","isVod":true,"vodID":"{{{videoId}}}","playerType":"embed"}}""";
+            var token = await RequestVideoToken(originalRequest, authToken, client);
+            if (token?.data?.videoPlaybackAccessToken is not null)
+            {
+                return token;
+            }
+
+            var vodOnlyRequest = $$$"""{"operationName":"PlaybackAccessToken_Template","query":"query PlaybackAccessToken_Template($vodID: ID!, $playerType: String!) { videoPlaybackAccessToken(id: $vodID, params: {platform: \"web\", playerBackend: \"mediaplayer\", playerType: $playerType}) { value signature __typename } }","variables":{"vodID":"{{{videoId}}}","playerType":"embed"}}""";
+            var fallback = await RequestVideoToken(vodOnlyRequest, authToken, client);
+            return fallback?.data?.videoPlaybackAccessToken is not null ? fallback : token;
+        }
+
+        private static async Task<GqlVideoTokenResponse> RequestVideoToken(string payload, string authToken, HttpClient client)
+        {
+            using var request = new HttpRequestMessage()
             {
                 RequestUri = new Uri("https://gql.twitch.tv/gql"),
                 Method = HttpMethod.Post,
-                Content = new StringContent("{\"operationName\":\"PlaybackAccessToken_Template\",\"query\":\"query PlaybackAccessToken_Template($login: String!, $isLive: Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) {  streamPlaybackAccessToken(channelName: $login, params: {platform: \\\"web\\\", playerBackend: \\\"mediaplayer\\\", playerType: $playerType}) @include(if: $isLive) {    value    signature    __typename  }  videoPlaybackAccessToken(id: $vodID, params: {platform: \\\"web\\\", playerBackend: \\\"mediaplayer\\\", playerType: $playerType}) @include(if: $isVod) {    value    signature    __typename  }}\",\"variables\":{\"isLive\":false,\"login\":\"\",\"isVod\":true,\"vodID\":\"" + videoId + "\",\"playerType\":\"embed\"}}", Encoding.UTF8, "application/json")
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
             };
             request.Headers.Add("Client-ID", "kimne78kx3ncx6brgo4mv6wki5h1ko");
             if (!string.IsNullOrWhiteSpace(authToken))
                 request.Headers.Add("Authorization", $"OAuth {authToken}");
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<GqlVideoTokenResponse>();
         }
