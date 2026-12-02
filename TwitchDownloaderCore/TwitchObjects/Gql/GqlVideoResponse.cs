@@ -11,6 +11,7 @@
     {
         public string title { get; set; }
         public List<string> thumbnailURLs { get; set; }
+        public string previewThumbnailURL { set => thumbnailURLs = string.IsNullOrEmpty(value) ? [] : [value]; }
         public DateTime createdAt { get; set; }
         public int lengthSeconds { get; set; }
         public VideoOwner owner { get; set; }

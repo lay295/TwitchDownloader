@@ -1,4 +1,4 @@
-﻿using SkiaSharp;
+using SkiaSharp;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Net;
@@ -38,16 +38,37 @@ namespace TwitchDownloaderCore
         private static readonly string[] BttvZeroWidth = ["SoSnowy", "IceCold", "SantaHat", "TopHat", "ReinDeer", "CandyCane", "cvMask", "cvHazmat"];
         private const string SEVEN_TV_PROXY_HOST = "7tv-imageproxy.twitcharchives.workers.dev";
 
-        public static async Task<GqlVideoResponse> GetVideoInfo(long videoId)
+        public static Task<GqlVideoResponse> GetVideoInfo(long videoId) => GetVideoInfo(videoId, httpClient);
+
+        internal static async Task<GqlVideoResponse> GetVideoInfo(long videoId, HttpClient client)
         {
-            var request = new HttpRequestMessage()
+            var videoInfo = await RequestVideoInfo(videoId, "thumbnailURLs(height:180,width:320)", client);
+            if (videoInfo?.data?.video is not null)
+            {
+                return videoInfo;
+            }
+
+            // Twitch can return an empty data object for a public VOD when thumbnailURLs is requested.
+            var fallback = await RequestVideoInfo(videoId, "previewThumbnailURL(width:320,height:180)", client);
+            if (fallback?.data?.video is null)
+            {
+                return videoInfo;
+            }
+
+            fallback.data.video.thumbnailURLs ??= [];
+            return fallback;
+        }
+
+        private static async Task<GqlVideoResponse> RequestVideoInfo(long videoId, string thumbnailField, HttpClient client)
+        {
+            using var request = new HttpRequestMessage()
             {
                 RequestUri = new Uri("https://gql.twitch.tv/gql"),
                 Method = HttpMethod.Post,
-                Content = new StringContent("{\"query\":\"query{video(id:\\\"" + videoId + "\\\"){title,thumbnailURLs(height:180,width:320),createdAt,lengthSeconds,owner{id,displayName,login},viewCount,game{id,displayName,boxArtURL},description,status}}\",\"variables\":{}}", Encoding.UTF8, "application/json")
+                Content = new StringContent("{\"query\":\"query{video(id:\\\"" + videoId + "\\\"){title," + thumbnailField + ",createdAt,lengthSeconds,owner{id,displayName,login},viewCount,game{id,displayName,boxArtURL},description,status}}\",\"variables\":{}}", Encoding.UTF8, "application/json")
             };
             request.Headers.Add("Client-ID", "kimne78kx3ncx6brgo4mv6wki5h1ko");
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<GqlVideoResponse>();
         }
