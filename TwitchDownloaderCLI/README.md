@@ -63,7 +63,7 @@ Time to trim ending. See [Time durations](#time-durations) for a more detailed e
 (Default: `Exact`) Sets the video trim handling. Videos trimmed with exact trim may rarely experience video/audio stuttering within the first/last few seconds. Safe trimming is guaranteed to not stutter but may result in a slightly longer video. Valid values are: `Safe`, `Exact`.
 
 **--oauth**
-OAuth access token to download subscriber only VODs. <ins>**DO NOT SHARE YOUR OAUTH TOKEN WITH ANYONE.**</ins>
+OAuth access token to download subscriber only VODs and qualities above 1080p that Twitch restricts to signed in viewers. Use the Twitch session token (`auth-token`) from an account that can play the selected quality. Without it, Twitch can return `403 Forbidden` for variants such as `1440p60` or `2160p60`. <ins>**DO NOT SHARE YOUR OAUTH TOKEN WITH ANYONE.**</ins>
 
 **--ffmpeg-path**
 Path to FFmpeg executable.
@@ -369,7 +369,7 @@ When using table format, use a terminal that supports ANSI escape sequences for 
 (Default: `true`) Ensures UTF-8 encoding is used when writing results to standard output.
 
 **--oauth**
-OAuth access token to access subscriber only VODs. <ins>**DO NOT SHARE YOUR OAUTH TOKEN WITH ANYONE.**</ins>
+OAuth access token to access subscriber only VODs and check qualities above 1080p that require a signed in viewer. <ins>**DO NOT SHARE YOUR OAUTH TOKEN WITH ANYONE.**</ins>
 
 ## Arguments for mode ffmpeg
 #### Manage standalone FFmpeg
