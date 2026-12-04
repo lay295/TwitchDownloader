@@ -124,9 +124,24 @@ namespace TwitchDownloaderCore.Extensions
             var unavailableStreams = unavailableMedia.Select(x =>
             {
                 var streamInfo = new M3U8.Stream.ExtStreamInfo(0, x.Bandwidth, x.Codecs.Split(','), M3U8.Stream.ExtStreamInfo.StreamResolution.Parse(x.Resolution), x.FrameRate, x.StableVariantId, x.IvsName, x.IvsGroups, x.VariantSource);
-                var path = string.Format(pathFormat, x.VariantSource == "source" ? "chunked" : x.StableVariantId);
+                var path = string.Format(pathFormat, x.StableVariantId);
                 return new M3U8.Stream(streamInfo, path);
-            });
+            }).ToArray();
+
+            // Edit the path of the landscape stream with highest resolution that is restricted, to allow downloading source quality above 1080p without having to provide an oauth token
+            var sourceLandscapeStream = unavailableStreams.Where(x => x.Orientation() == VideoOrientation.Landscape).MaxBy(x => x.StreamInfo.Resolution.Height);
+            if (sourceLandscapeStream is not null)
+            {
+                var sourceLandscapeStreamIndex = Array.IndexOf(unavailableStreams, sourceLandscapeStream);
+
+                if (unavailableMedia[sourceLandscapeStreamIndex].AuthorizationReasons.Contains("AUTHZ_NOT_LOGGED_IN"))
+                {
+                    unavailableStreams[sourceLandscapeStreamIndex] = sourceLandscapeStream with
+                    {
+                        Path = sourceLandscapeStream.Path.Replace(sourceLandscapeStream.StreamInfo.StableVariantId, "chunked")
+                    };
+                }
+            }
 
             var allStreams = unavailableStreams
                 .Where(x => m3u8.Streams.All(y => x.Path != y.Path))
