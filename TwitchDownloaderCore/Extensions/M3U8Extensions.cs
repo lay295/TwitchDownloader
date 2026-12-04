@@ -124,7 +124,7 @@ namespace TwitchDownloaderCore.Extensions
             var unavailableStreams = unavailableMedia.Select(x =>
             {
                 var streamInfo = new M3U8.Stream.ExtStreamInfo(0, x.Bandwidth, x.Codecs.Split(','), M3U8.Stream.ExtStreamInfo.StreamResolution.Parse(x.Resolution), x.FrameRate, x.StableVariantId, x.IvsName, x.IvsGroups, x.VariantSource);
-                var path = string.Format(pathFormat, x.StableVariantId);
+                var path = string.Format(pathFormat, x.VariantSource == "source" ? "chunked" : x.StableVariantId);
                 return new M3U8.Stream(streamInfo, path);
             });
 
