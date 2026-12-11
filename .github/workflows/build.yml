@@ -48,12 +48,9 @@ jobs:
       run: dotnet publish TwitchDownloaderWPF -p:PublishProfile=Windows -p:DebugType=Embedded
     
     - name: Download FFmpeg To Workspace
-      uses: carlosperate/download-file-action@v2.0.3
-      with:
-        # URL of the file to download
-        file-url: https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
-        # New filename to rename the downloaded file
-        file-name: ffmpeg.zip
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release download --repo GyanD/codexffmpeg --pattern '*-essentials_build.zip' --output ffmpeg.zip
         
     - name: Bundle FFmpeg
       run: tar xfz ffmpeg.zip --strip-components=1; copy bin/ffmpeg.exe TwitchDownloaderWPF/bin/Release/net10.0-windows/publish/win-x64/ffmpeg.exe
