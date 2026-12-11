@@ -16,7 +16,12 @@ namespace TwitchDownloaderWPF.Services
             }
 
             fileInfo.Refresh();
-            var args = fileInfo.Exists
+
+            // Explorer cannot reliably select files whose full path exceeds MAX_PATH,
+            // even when long-path support allows the download itself to succeed.
+            const int maxSelectPathLength = 260;
+            var canSelectFile = fileInfo.Exists && fileInfo.FullName.Length < maxSelectPathLength;
+            var args = canSelectFile
                 ? $"/select,\"{fileInfo.FullName}\""
                 : $"\"{directoryInfo.FullName}\"";
 
