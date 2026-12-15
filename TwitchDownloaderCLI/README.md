@@ -63,7 +63,10 @@ Time to trim ending. See [Time durations](#time-durations) for a more detailed e
 (Default: `Exact`) Sets the video trim handling. Videos trimmed with exact trim may rarely experience video/audio stuttering within the first/last few seconds. Safe trimming is guaranteed to not stutter but may result in a slightly longer video. Valid values are: `Safe`, `Exact`.
 
 **--oauth**
-OAuth access token to download subscriber only VODs. <ins>**DO NOT SHARE YOUR OAUTH TOKEN WITH ANYONE.**</ins>
+OAuth access token to download subscriber only VODs. Some VODs also require a logged in account for qualities above 1080p. <ins>**DO NOT SHARE YOUR OAUTH TOKEN WITH ANYONE.**</ins>
+
+**--allow-quality-fallback**
+(Default: `false`) If the selected quality requires authorization that was not provided, for example a quality above 1080p without `--oauth`, download the best available quality instead of exiting with an error.
 
 **--ffmpeg-path**
 Path to FFmpeg executable.
