@@ -3,8 +3,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using TwitchDownloaderCore.Extensions;
 using TwitchDownloaderCore.Interfaces;
 using TwitchDownloaderCore.Models;
+using TwitchDownloaderCore.Models.Interfaces;
 using TwitchDownloaderCore.Options;
 using TwitchDownloaderCore.Services;
 using TwitchDownloaderCore.Tools;
@@ -688,8 +690,14 @@ namespace TwitchDownloaderCore
             }
 
             var m3u8 = M3U8.Parse(playlistString);
+            var restrictedStreams = m3u8.GetAuthorizationRestrictedStreams();
             var qualities = VideoQualities.FromM3U8(m3u8);
             var userQuality = qualities.GetQuality(downloadOptions.Quality) ?? qualities.BestQuality();
+
+            if (userQuality is not null && restrictedStreams.TryGetValue(userQuality.Item.Path, out var restrictionReasons))
+            {
+                userQuality = GetFallbackQuality(qualities, restrictedStreams, userQuality, restrictionReasons);
+            }
 
             var allQualityPaths = qualities.Qualities
                 .Select(x =>
@@ -701,6 +709,37 @@ namespace TwitchDownloaderCore
                 .ToArray();
 
             return (allQualityPaths, userQuality?.Item ?? throw new NullReferenceException($"Unknown quality: {downloadOptions.Quality}"));
+        }
+
+        private IVideoQuality<M3U8.Stream> GetFallbackQuality(IVideoQualities<M3U8.Stream> qualities, IReadOnlyDictionary<string, IReadOnlyList<string>> restrictedStreams,
+            IVideoQuality<M3U8.Stream> restrictedQuality, IReadOnlyList<string> restrictionReasons)
+        {
+            const string NOT_LOGGED_IN_REASON = "AUTHZ_NOT_LOGGED_IN";
+
+            var reasonsString = string.Join(", ", restrictionReasons);
+            var needsLogin = restrictionReasons.Contains(NOT_LOGGED_IN_REASON) && string.IsNullOrWhiteSpace(downloadOptions.Oauth);
+            var restrictionMessage = needsLogin
+                ? $"Twitch requires you to be logged in to download {restrictedQuality.Name} on this VOD ({reasonsString})."
+                : $"Twitch restricts access to {restrictedQuality.Name} on this VOD ({reasonsString}).";
+
+            var availableQualities = new M3U8VideoQualities(qualities.Qualities.Where(x => !restrictedStreams.ContainsKey(x.Item.Path)).ToArray());
+            var fallbackQuality = availableQualities.GetQuality(downloadOptions.Quality) ?? availableQualities.BestQuality();
+
+            if (!downloadOptions.AllowQualityFallback || fallbackQuality is null)
+            {
+                var options = (needsLogin, downloadOptions.AllowQualityFallback) switch
+                {
+                    (true, false) => "Provide an OAuth token from an account that can play it, choose a lower quality, or enable quality fallback.",
+                    (true, true) => "Provide an OAuth token from an account that can play it.",
+                    (false, false) => "Choose a lower quality or enable quality fallback.",
+                    (false, true) => "No other quality is available.",
+                };
+
+                throw new UnauthorizedAccessException($"{restrictionMessage} {options}");
+            }
+
+            _progress.LogWarning($"{restrictionMessage} Downloading {fallbackQuality.Name} instead.");
+            return fallbackQuality;
         }
 
         private void Cleanup(string downloadFolder)
