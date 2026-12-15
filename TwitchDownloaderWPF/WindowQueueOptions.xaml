@@ -50,6 +50,8 @@
                     <ComboBoxItem Content="Worst Portrait" />
                 </ComboBox>
             </StackPanel>
+            <CheckBox x:Name="checkQualityFallback" Content="{lex:Loc QueueAllowQualityFallback}" ToolTip="{lex:Loc QueueAllowQualityFallbackTooltip}" HorizontalAlignment="Left" Margin="25,5,0,0" VerticalAlignment="Top" Checked="CheckQualityFallback_OnCheckedChanged" Unchecked="CheckQualityFallback_OnCheckedChanged" BorderBrush="{DynamicResource AppElementBorder}" Foreground="{DynamicResource AppText}" IsEnabled="False" />
+            <TextBlock x:Name="TextNoOauthWarning" Text="{lex:Loc QueueNoOauthQualityWarning}" HorizontalAlignment="Left" Margin="25,3,0,3" MaxWidth="440" TextWrapping="Wrap" Foreground="{DynamicResource AppTextDisabled}" Visibility="Collapsed" />
             <CheckBox x:Name="checkDelay" Content="{lex:Loc DelayDownload}" HorizontalAlignment="Left" Margin="25,0,0,0" VerticalAlignment="Top" BorderBrush="{DynamicResource AppElementBorder}" Foreground="{DynamicResource AppText}" IsEnabled="False" />
             <CheckBox x:Name="checkChat" Content="{lex:Loc DownloadChat}" HorizontalAlignment="Left" Margin="0,8,0,0" VerticalAlignment="Top" Checked="checkChat_Checked" Unchecked="checkChat_Unchecked" BorderBrush="{DynamicResource AppElementBorder}" Foreground="{DynamicResource AppText}"/>
             <StackPanel Margin="20,0,0,0">

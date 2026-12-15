@@ -1069,4 +1069,13 @@
   <data name="FatalErrorMessage" xml:space="preserve">
     <value>{0} can resume but may be unstable. Do you want to resume?</value><comment>{0} is the name of the application.</comment>
   </data>
+  <data name="QueueAllowQualityFallback" xml:space="preserve">
+    <value>Download the best available quality if the preferred quality requires a login</value>
+  </data>
+  <data name="QueueAllowQualityFallbackTooltip" xml:space="preserve">
+    <value>If Twitch only allows the preferred quality for logged in viewers (for example some qualities above 1080p) and no OAuth token is set, download the best quality that is available instead. When unchecked, the download fails with an error.</value>
+  </data>
+  <data name="QueueNoOauthQualityWarning" xml:space="preserve">
+    <value>No OAuth token is set. Some VODs only allow qualities above 1080p for logged in viewers. Set a token in Settings or on the VOD Download page.</value>
+  </data>
 </root>

@@ -55,6 +55,7 @@ namespace TwitchDownloaderWPF
                 TextTempPath.Text = Settings.Default.TempPath;
             }
 
+            TextOauth.Text = Settings.Default.OAuth;
             TextVodTemplate.Text = Settings.Default.TemplateVod;
             TextClipTemplate.Text = Settings.Default.TemplateClip;
             TextChatTemplate.Text = Settings.Default.TemplateChat;
@@ -142,6 +143,12 @@ namespace TwitchDownloaderWPF
                 {
                     App.RequestCultureChange();
                 }
+            }
+
+            // The VOD download page keeps its own copy of the OAuth token, so keep it in sync with the saved (or restored) value
+            if (MainWindow.pageVodDownload.TextOauth.Text != Settings.Default.OAuth)
+            {
+                MainWindow.pageVodDownload.TextOauth.Text = Settings.Default.OAuth;
             }
         }
 
@@ -267,6 +274,14 @@ namespace TwitchDownloaderWPF
                 return;
 
             Settings.Default.TempPath = TextTempPath.Text;
+        }
+
+        private void TextOauth_OnTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!IsInitialized)
+                return;
+
+            Settings.Default.OAuth = TextOauth.Text.Trim();
         }
 
         private void CheckDonation_OnCheckedChanged(object sender, RoutedEventArgs e)

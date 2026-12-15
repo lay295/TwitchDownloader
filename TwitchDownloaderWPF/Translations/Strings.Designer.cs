@@ -1653,7 +1653,7 @@ namespace TwitchDownloaderWPF.Translations {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Only required for sub only VODs. All 3rd party OAuth tokens will not work. Click to see YouTube video on how to get OAuth token..
+        ///   Looks up a localized string similar to Required for sub only VODs and for qualities that Twitch only allows for logged in viewers, such as some qualities above 1080p. All 3rd party OAuth tokens will not work. Click to see YouTube video on how to get OAuth token..
         /// </summary>
         public static string OAuthTooltip {
             get {
@@ -1739,6 +1739,33 @@ namespace TwitchDownloaderWPF.Translations {
         public static string Quality {
             get {
                 return ResourceManager.GetString("Quality", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Download the best available quality if the preferred quality requires a login.
+        /// </summary>
+        public static string QueueAllowQualityFallback {
+            get {
+                return ResourceManager.GetString("QueueAllowQualityFallback", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to If Twitch only allows the preferred quality for logged in viewers (for example some qualities above 1080p) and no OAuth token is set, download the best quality that is available instead. When unchecked, the download fails with an error..
+        /// </summary>
+        public static string QueueAllowQualityFallbackTooltip {
+            get {
+                return ResourceManager.GetString("QueueAllowQualityFallbackTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No OAuth token is set. Some VODs only allow qualities above 1080p for logged in viewers. Set a token in Settings or on the VOD Download page..
+        /// </summary>
+        public static string QueueNoOauthQualityWarning {
+            get {
+                return ResourceManager.GetString("QueueNoOauthQualityWarning", resourceCulture);
             }
         }
         
