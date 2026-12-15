@@ -31,8 +31,11 @@ namespace TwitchDownloaderCLI.Modes.Arguments
         [Option("trim-mode", Default = VideoTrimMode.Exact, HelpText = "Sets the trim handling. Videos trimmed with exact trim may rarely experience video/audio stuttering within the first/last few seconds. Safe trimming is guaranteed to not stutter but may result in a slightly longer video. Valid values are: Safe, Exact")]
         public VideoTrimMode TrimMode { get; set; }
 
-        [Option("oauth", HelpText = "OAuth access token to download subscriber only VODs. DO NOT SHARE THIS WITH ANYONE.")]
+        [Option("oauth", HelpText = "OAuth access token to download subscriber only VODs and qualities that require a logged in account (e.g. some qualities above 1080p). DO NOT SHARE THIS WITH ANYONE.")]
         public string Oauth { get; set; }
+
+        [Option("allow-quality-fallback", Default = false, HelpText = "If the selected quality requires authorization that was not provided (e.g. above 1080p without --oauth), download the best available quality instead of exiting with an error.")]
+        public bool AllowQualityFallback { get; set; }
 
         [Option("ffmpeg-path", HelpText = "Path to FFmpeg executable.")]
         public string FfmpegPath { get; set; }

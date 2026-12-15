@@ -20,5 +20,10 @@ namespace TwitchDownloaderCore.Options
         public Func<FileInfo, FileInfo> FileCollisionCallback { get; set; } = info => info;
         public VideoTrimMode TrimMode { get; set; }
         public bool DelayDownload { get; set; }
+        /// <summary>
+        /// When the selected quality requires authorization that was not provided (e.g. qualities above 1080p when not logged in),
+        /// download the best quality that is available instead of failing.
+        /// </summary>
+        public bool AllowQualityFallback { get; set; }
     }
 }

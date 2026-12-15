@@ -61,6 +61,7 @@ namespace TwitchDownloaderCLI.Modes
                 TrimEnding = inputOptions.TrimEndingTime > TimeSpan.Zero,
                 TrimEndingTime = inputOptions.TrimEndingTime,
                 TrimMode = inputOptions.TrimMode,
+                AllowQualityFallback = inputOptions.AllowQualityFallback,
                 FfmpegPath = string.IsNullOrWhiteSpace(inputOptions.FfmpegPath) ? FfmpegHandler.FfmpegExecutableName : Path.GetFullPath(inputOptions.FfmpegPath),
                 TempFolder = inputOptions.TempFolder,
                 CacheCleanerCallback = directoryInfos =>

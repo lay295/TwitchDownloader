@@ -32,6 +32,7 @@ namespace TwitchDownloaderWPF
 
             TextPreferredQuality.Visibility = Visibility.Collapsed;
             ComboPreferredQuality.Visibility = Visibility.Collapsed;
+            checkQualityFallback.Visibility = Visibility.Collapsed;
 
             if (page is PageVodDownload)
             {
@@ -117,10 +118,17 @@ namespace TwitchDownloaderWPF
             if (_dataList.Any(x => x.Id.All(char.IsDigit)))
             {
                 ComboPreferredQuality.Items.Add(new ComboBoxItem { Content = "Audio Only" });
+                checkQualityFallback.IsChecked = Settings.Default.QueueAllowQualityFallback;
+
+                if (string.IsNullOrWhiteSpace(Settings.Default.OAuth))
+                {
+                    TextNoOauthWarning.Visibility = Visibility.Visible;
+                }
             }
             else
             {
                 checkDelay.Visibility = Visibility.Collapsed;
+                checkQualityFallback.Visibility = Visibility.Collapsed;
             }
 
             var preferredQuality = Settings.Default.PreferredQuality;
@@ -613,7 +621,8 @@ namespace TwitchDownloaderWPF
                                 ? Settings.Default.MaximumBandwidthKib
                                 : -1,
                             FileCollisionCallback = HandleFileCollisionCallback,
-                            DelayDownload = checkDelay.IsChecked.GetValueOrDefault()
+                            DelayDownload = checkDelay.IsChecked.GetValueOrDefault(),
+                            AllowQualityFallback = checkQualityFallback.IsChecked.GetValueOrDefault()
                         };
                         downloadOptions.Filename = Path.Combine(folderPath, FilenameService.GetFilename(Settings.Default.TemplateVod, taskData.Title, taskData.Id, taskData.Time, taskData.StreamerName, taskData.StreamerId,
                             downloadOptions.TrimBeginning ? downloadOptions.TrimBeginningTime : TimeSpan.Zero,
@@ -857,6 +866,7 @@ namespace TwitchDownloaderWPF
             {
                 ComboPreferredQuality.IsEnabled = checkVideo.IsChecked.GetValueOrDefault();
                 checkDelay.IsEnabled = checkVideo.IsChecked.GetValueOrDefault();
+                checkQualityFallback.IsEnabled = checkVideo.IsChecked.GetValueOrDefault();
                 try
                 {
                     var newBrush = (Brush)Application.Current.Resources[checkVideo.IsChecked.GetValueOrDefault() ? "AppText" : "AppTextDisabled"];
@@ -875,6 +885,15 @@ namespace TwitchDownloaderWPF
             {
                 Settings.Default.PreferredQuality = preferredQuality;
             }
+        }
+
+        private void CheckQualityFallback_OnCheckedChanged(object sender, RoutedEventArgs e)
+        {
+            if (!IsInitialized)
+                return;
+
+            Settings.Default.QueueAllowQualityFallback = checkQualityFallback.IsChecked.GetValueOrDefault();
+            Settings.Default.Save();
         }
 
         private void CheckEmbed_CheckedChanged(object sender, RoutedEventArgs e)
