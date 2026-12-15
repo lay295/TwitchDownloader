@@ -61,21 +61,21 @@ namespace TwitchDownloaderCore
 
             try
             {
-                GqlVideoResponse videoInfoResponse = await TwitchHelper.GetVideoInfo(downloadOptions.Id);
+                GqlVideoResponse videoInfoResponse = await RetryTransientAsync(() => TwitchHelper.GetVideoInfo(downloadOptions.Id), "fetch video info", cancellationToken);
                 if (videoInfoResponse.data.video == null)
                 {
                     throw new NullReferenceException("Invalid VOD, deleted/expired VOD possibly?");
                 }
 
-                GqlVideoChapterResponse videoChapterResponse = await TwitchHelper.GetOrGenerateVideoChapters(downloadOptions.Id, videoInfoResponse.data.video, _progress);
+                GqlVideoChapterResponse videoChapterResponse = await RetryTransientAsync(() => TwitchHelper.GetOrGenerateVideoChapters(downloadOptions.Id, videoInfoResponse.data.video, _progress), "fetch video chapters", cancellationToken);
 
-                var (allQualityPaths, qualityPlaylist) = await GetQualityPlaylist();
+                var (allQualityPaths, qualityPlaylist) = await RetryTransientAsync(GetQualityPlaylist, "fetch video qualities", cancellationToken);
 
                 var playlistUrl = qualityPlaylist.Path;
                 var baseUrl = new Uri(playlistUrl[..(playlistUrl.LastIndexOf('/') + 1)], UriKind.Absolute);
 
                 var videoInfo = videoInfoResponse.data.video;
-                var (playlist, airDate) = await GetVideoPlaylist(playlistUrl, cancellationToken);
+                var (playlist, airDate) = await RetryTransientAsync(() => GetVideoPlaylist(playlistUrl, cancellationToken), "fetch video playlist", cancellationToken);
 
                 var videoListCrop = GetStreamListTrim(playlist.Streams, out var videoLength, out var startOffset, out var endDuration);
 
@@ -94,7 +94,7 @@ namespace TwitchDownloaderCore
                                          "If you encounter playback issues, try using an FFmpeg-based application like MPV, Kdenlive, or Blender, or re-encode the video file as H.264/AVC or H.265/HEVC with FFmpeg or Handbrake.");
                 }
 
-                var headerFile = await GetHeaderFile(playlist, baseUrl, cancellationToken);
+                var headerFile = await RetryTransientAsync(() => GetHeaderFile(playlist, baseUrl, cancellationToken), "download header file", cancellationToken);
 
                 _progress.SetTemplateStatus("Downloading {0}% [2/4]", 0);
 
@@ -264,6 +264,9 @@ namespace TwitchDownloaderCore
                         {
                             thread.StartDownload();
                             restartedThreads++;
+
+                            // Check the restarted task, not the faulted one, or we stop waiting while it is still downloading
+                            task = thread.ThreadTask;
                         }
                     }
 
@@ -387,15 +390,14 @@ namespace TwitchDownloaderCore
                 ? File.OpenRead(downloadState.HeaderFile)
                 : null;
 
-            // Emit stubs for missing parts
+            // Emit stubs for missing and incomplete parts
             foreach (var part in downloadState.PartStates.Keys)
             {
+                if (downloadState.IsPartComplete(part, _vodCacheDir))
+                    continue;
+
                 var partName = DownloadTools.RemoveQueryString(part);
                 var path = Path.Combine(_vodCacheDir, partName);
-
-                var fi = new FileInfo(path);
-                if (fi.Exists && fi.Length > 0)
-                    continue;
 
                 try
                 {
@@ -432,12 +434,10 @@ namespace TwitchDownloaderCore
             var invalidCount = 0;
             foreach (var (partName, partState) in downloadState.PartStates)
             {
-                var filePath = Path.Combine(_vodCacheDir, DownloadTools.RemoveQueryString(partName));
-                var fi = new FileInfo(filePath);
-
-                var expectedFileSize = partState.ExpectedFileSize + downloadState.HeaderFileSize;
-                if (!fi.Exists || fi.Length == 0 || fi.Length != expectedFileSize)
+                if (!downloadState.IsPartComplete(partName, _vodCacheDir))
                 {
+                    // Give the part a fresh set of attempts, it may have used them up during a temporary problem
+                    partState.DownloadAttempts = 0;
                     downloadState.PartQueue.Enqueue(partName);
                     invalidCount++;
                 }
@@ -615,6 +615,36 @@ namespace TwitchDownloaderCore
             }
 
             return (playlist, airDate);
+        }
+
+        /// <summary>
+        /// Runs <paramref name="action"/>, retrying a few times if it fails with a network error that is likely temporary.
+        /// </summary>
+        private async Task<T> RetryTransientAsync<T>(Func<Task<T>> action, string actionDescription, CancellationToken cancellationToken)
+        {
+            const int MAX_ATTEMPTS = 3;
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await action();
+                }
+                catch (Exception ex) when (attempt < MAX_ATTEMPTS && !cancellationToken.IsCancellationRequested && IsTransientNetworkError(ex))
+                {
+                    var delay = TimeSpan.FromSeconds(attempt * 2);
+                    _progress.LogWarning($"Failed to {actionDescription}: {ex.Message} Retrying in {delay.TotalSeconds} seconds...");
+                    await Task.Delay(delay, cancellationToken);
+                }
+            }
+
+            static bool IsTransientNetworkError(Exception ex) => ex switch
+            {
+                HttpRequestException { StatusCode: null } => true, // Connection errors
+                HttpRequestException { StatusCode: { } statusCode } => (int)statusCode >= 500 || statusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.RequestTimeout,
+                TaskCanceledException => true, // HttpClient timeout, the caller's cancellation is checked separately
+                IOException => true,
+                _ => false
+            };
         }
 
         private Range GetStreamListTrim(IList<M3U8.Stream> streamList, out TimeSpan videoLength, out decimal startOffset, out decimal endDuration)
