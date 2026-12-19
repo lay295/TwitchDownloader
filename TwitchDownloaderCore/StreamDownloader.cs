@@ -82,6 +82,10 @@ namespace TwitchDownloaderCore
             var progressTemplateIncludesMissingTime = false;
 
             var firstStreamInfo = (await TwitchHelper.GetStreamInfo(_downloadOptions.ChannelLogin)).data.user?.stream;
+            if (firstStreamInfo is null)
+            {
+                _progress.LogWarning("Stream info unavailable, the file metadata will be empty.");
+            }
 
             var downloadState = new StreamDownloadState(_progress);
             var autoResetEvents = new AutoResetEvent[_downloadOptions.DownloadThreads];
@@ -239,8 +243,11 @@ namespace TwitchDownloaderCore
 
             _progress.SetTemplateStatus("Finalizing Video {0}% [2/2]", 0);
 
-            string metadataPath = Path.Combine(_cacheDir, "metadata.txt");
-            await FfmpegMetadata.SerializeAsync(metadataPath, firstStreamInfo);
+            var metadataPath = firstStreamInfo is null ? null : Path.Combine(_cacheDir, "metadata.txt");
+            if (firstStreamInfo is not null)
+            {
+                await FfmpegMetadata.SerializeAsync(metadataPath, firstStreamInfo);
+            }
             // TODO: get chapters from VOD?
 
             outputFs.Close();
@@ -440,11 +447,14 @@ namespace TwitchDownloaderCore
                 "-f", "concat",
                 "-max_streams", $"{int.MaxValue}",
                 "-i", concatListPath,
-                "-i", metadataPath,
-                "-map_metadata", "1",
                 disableAudioCopy ? "-c:v" : "-c", "copy",
                 outputFile.FullName
             };
+
+            if (metadataPath is not null)
+            {
+                args.InsertRange(args.IndexOf(concatListPath) + 1, "-i", metadataPath, "-map_metadata", "1");
+            }
 
             if (disableAudioCopy)
             {
