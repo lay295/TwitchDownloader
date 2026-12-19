@@ -31,12 +31,14 @@ namespace TwitchDownloaderCore.Tools
 
         private DateTimeOffset _expectedNextPart = default;
 
-        public void AppendSegment(M3U8 playlist)
+        public IEnumerable<(string fileName, decimal duration)> AppendSegment(M3U8 playlist)
         {
             if (_expectedNextPart == default)
             {
                 _expectedNextPart = playlist.Streams[0].ProgramDateTime;
             }
+
+            List<(string fileName, decimal duration)> newParts = [];
 
             for (int i = 0; i < playlist.Streams.Length; i++)
             {
@@ -56,15 +58,19 @@ namespace TwitchDownloaderCore.Tools
                     }
                 }
 
+                var filename = DownloadTools.GetStreamPartFileName(stream);
+                newParts.Add((filename, stream.PartInfo.Duration));
                 PartQueue.Enqueue(new()
                 {
                     Path = stream.Path,
                     ProgramDateTime = stream.ProgramDateTime,
                     Duration = TimeSpan.FromSeconds((double)stream.PartInfo.Duration),
-                    FileName = DownloadTools.GetStreamPartFileName(stream)
+                    FileName = filename
                 });
                 _expectedNextPart = stream.ProgramDateTime + TimeSpan.FromSeconds((double)stream.PartInfo.Duration);
             }
+
+            return newParts;
         }
 
         public void StopDownload()

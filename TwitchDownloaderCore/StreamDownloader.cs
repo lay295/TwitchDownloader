@@ -103,87 +103,107 @@ namespace TwitchDownloaderCore
 
             var isFirstIteration = true;
             TimeSpan retryTime = TimeSpan.Zero;
-            while (true)
+            outer: while (true)
             {
+                if (DateTime.Now - accessTokenExpirationTime > TimeSpan.Zero)
+                {
+                    (accessToken, accessTokenExpirationTime) = await GetAccessToken(cancellationToken);
+                }
+
+                var quality = await GetQuality(accessToken, linkedCts.Token);
+
+                if (isFirstIteration)
+                {
+                    if (quality is null)
+                        throw new Exception("Channel does not exist or is not live");
+
+                    CheckAvailableStorageSpace(quality.Item.Bandwidth);
+                }
+
+                if (quality is not null)
+                {
+                    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(20));
+                    while (true)
+                    {
+                        var playlist = await GetPlaylistAsync(quality, cancellationToken);
+                        if (playlist is null)
+                            break;
+
+                        if (isFirstIteration)
+                        {
+                            var totalTime = TimeSpan.FromSeconds((double)playlist.FileMetadata.TwitchTotalSeconds);
+                            var elapsedTime = TimeSpan.FromSeconds((double)playlist.FileMetadata.TwitchElapsedSeconds);
+                            if (elapsedTime > TimeSpan.Zero)
+                            {
+                                _progress.LogInfo($"The stream was live for {(int)totalTime.TotalHours}h{totalTime.Minutes:00}m{totalTime.Seconds:00}s. {(int)elapsedTime.TotalHours}h{elapsedTime.Minutes:00}m{elapsedTime.Seconds:00}s will be missing from the stream download.");
+                            }
+                            else
+                            {
+                                _progress.LogInfo($"The stream was live for {(int)totalTime.TotalHours}h{totalTime.Minutes:00}m{totalTime.Seconds:00}s");
+                            }
+                            _progress.LogVerbose($"Downloading at {quality.Name}");
+                        }
+
+                        if (downloadState.HeaderFile is null && playlist.FileMetadata.Map?.Uri is not null)
+                        {
+                            downloadState.HeaderFile = await GetHeaderFile(playlist, cancellationToken);
+                        }
+
+                        parts.AddRange(downloadState.AppendSegment(playlist));
+                        foreach (var autoResetEvent in autoResetEvents)
+                            autoResetEvent.Set();
+
+                        if (!progressTemplateIncludesMissingTime && downloadState.TotalMissingTime > TimeSpan.Zero)
+                        {
+                            _progress.SetTemplateStatus(
+                                "Downloading Stream ({0}h{1:m\\ms\\s} downloaded, {2:h\\hm\\ms\\s} missing) [1/2]",
+                                (int)downloadState.TotalDownloadedTime.TotalHours,
+                                downloadState.TotalDownloadedTime,
+                                downloadState.TotalMissingTime);
+                            progressTemplateIncludesMissingTime = true;
+                        }
+
+                        isFirstIteration = false;
+                        retryTime = TimeSpan.Zero;
+
+                        if (stoppingToken.IsCancellationRequested)
+                        {
+                            break outer;
+                        }
+
+                        try
+                        {
+                            await timer.WaitForNextTickAsync(linkedCts.Token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            if (stoppingToken.IsCancellationRequested)
+                            {
+                                _progress.LogInfo("Stopping stream download");
+                            }
+                            else
+                            {
+                                throw;
+                            }
+                        }
+                    }
+                }
+
+                // End of live stream, retry repeatedly in case stream crashed
+                retryTime += TimeSpan.FromSeconds(5);
+                if (retryTime > _downloadOptions.StreamEndWaitTime)
+                    break;
+                _progress.LogVerbose("Stream playlist not found, retrying in 5s...");
+
                 try
                 {
-                    if (DateTime.Now - accessTokenExpirationTime > TimeSpan.Zero)
-                    {
-                        (accessToken, accessTokenExpirationTime) = await GetAccessToken(cancellationToken);
-                    }
-
-                    var quality = await GetQuality(accessToken, linkedCts.Token);
-
-                    if (isFirstIteration)
-                    {
-                        if (quality is null)
-                            throw new Exception("Channel does not exist or is not live");
-
-                        CheckAvailableStorageSpace(quality.Item.Bandwidth);
-                    }
-
-                    if (quality is not null)
-                    {
-                        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(20));
-                        do
-                        {
-                            var playlist = await GetPlaylistAsync(quality, linkedCts.Token);
-                            if (playlist is null)
-                                break;
-
-                            if (isFirstIteration)
-                            {
-                                var totalTime = TimeSpan.FromSeconds((double)playlist.FileMetadata.TwitchTotalSeconds);
-                                var elapsedTime = TimeSpan.FromSeconds((double)playlist.FileMetadata.TwitchElapsedSeconds);
-                                if (elapsedTime > TimeSpan.Zero)
-                                {
-                                    _progress.LogInfo($"The stream was live for {(int)totalTime.TotalHours}h{totalTime.Minutes:00}m{totalTime.Seconds:00}s. {(int)elapsedTime.TotalHours}h{elapsedTime.Minutes:00}m{elapsedTime.Seconds:00}s will be missing from the stream download.");
-                                }
-                                else
-                                {
-                                    _progress.LogInfo($"The stream was live for {(int)totalTime.TotalHours}h{totalTime.Minutes:00}m{totalTime.Seconds:00}s");
-                                }
-                                _progress.LogVerbose($"Downloading at {quality.Name}");
-                            }
-
-                            if (downloadState.HeaderFile is null && playlist.FileMetadata.Map?.Uri is not null)
-                            {
-                                downloadState.HeaderFile = await GetHeaderFile(playlist, cancellationToken);
-                            }
-
-                            downloadState.AppendSegment(playlist);
-                            foreach (var autoResetEvent in autoResetEvents)
-                                autoResetEvent.Set();
-
-                            parts.AddRange(playlist.Streams.Select(stream => (DownloadTools.GetStreamPartFileName(stream), stream.PartInfo.Duration)));
-
-                            if (!progressTemplateIncludesMissingTime && downloadState.TotalMissingTime > TimeSpan.Zero)
-                            {
-                                _progress.SetTemplateStatus(
-                                    "Downloading Stream ({0}h{1:m\\ms\\s} downloaded, {2:h\\hm\\ms\\s} missing) [1/2]",
-                                    (int)downloadState.TotalDownloadedTime.TotalHours,
-                                    downloadState.TotalDownloadedTime,
-                                    downloadState.TotalMissingTime);
-                                progressTemplateIncludesMissingTime = true;
-                            }
-
-                            isFirstIteration = false;
-                            retryTime = TimeSpan.Zero;
-                        } while (await timer.WaitForNextTickAsync(linkedCts.Token));
-                    }
-
-                    // End of live stream, retry repeatedly in case stream crashed
-                    retryTime += TimeSpan.FromSeconds(5);
-                    if (retryTime > _downloadOptions.StreamEndWaitTime)
-                        break;
-                    _progress.LogVerbose("Stream playlist not found, retrying in 5s...");
                     await Task.Delay(5000, linkedCts.Token);
                 }
                 catch (OperationCanceledException)
                 {
                     if (stoppingToken.IsCancellationRequested)
                     {
-                        _progress.LogInfo("Stopping stream download");
+                        _progress.LogInfo("End of live stream");
                         break;
                     }
                     else
