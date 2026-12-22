@@ -586,6 +586,8 @@ namespace TwitchDownloaderCore.Tests.ModelTests
         [InlineData("429496729500x1")]
         [InlineData("1x429496729500")]
         [InlineData("42949672950000")]
+        [InlineData("42949672x")]
+        [InlineData("")]
         public void ThrowsFormatExceptionForBadResolutionString(string resolutionString)
         {
             Assert.Throws<FormatException>(() => M3U8.Stream.ExtStreamInfo.StreamResolution.Parse(resolutionString));
