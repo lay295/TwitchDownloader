@@ -145,8 +145,9 @@ namespace TwitchDownloaderCore.Extensions
                 {
                     var media = x.Item;
                     var isSource = x.Index == sourceMedia.Index;
+                    var resolution = Resolution.TryParse(media.Resolution, out var resolution1) ? resolution1 : default;
 
-                    var streamInfo = new M3U8.Stream.ExtStreamInfo(0, media.Bandwidth, media.Codecs.Split(','), Resolution.Parse(media.Resolution), media.FrameRate, media.StableVariantId, media.IvsName, media.IvsGroups, media.VariantSource);
+                    var streamInfo = new M3U8.Stream.ExtStreamInfo(0, media.Bandwidth, media.Codecs.Split(','), resolution, media.FrameRate, media.StableVariantId, media.IvsName, media.IvsGroups, media.VariantSource);
                     var useChunkedPathId = isSource && (media.AuthorizationReasons?.Contains("AUTHZ_NOT_LOGGED_IN") ?? false);
                     var path = string.Format(pathFormat, useChunkedPathId ? "chunked" : media.StableVariantId); // Usher v2 doesn't return GROUP-ID. Assume the highest resolution uses /chunked/
                     return new M3U8.Stream(streamInfo, path);
