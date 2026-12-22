@@ -598,7 +598,7 @@ namespace TwitchDownloaderCore.Models
                     return intValue;
 
                 if (!strict)
-                    return default;
+                    return 0;
 
                 throw new FormatException($"Unable to parse integer from: {text}");
             }
@@ -612,7 +612,7 @@ namespace TwitchDownloaderCore.Models
                     return uIntValue;
 
                 if (!strict)
-                    return default;
+                    return 0;
 
                 throw new FormatException($"Unable to parse integer from: {text}");
             }
@@ -626,7 +626,7 @@ namespace TwitchDownloaderCore.Models
                     return decimalValue;
 
                 if (!strict)
-                    return default;
+                    return 0;
 
                 throw new FormatException($"Unable to parse decimal from: {text}");
             }
@@ -647,7 +647,7 @@ namespace TwitchDownloaderCore.Models
                     return booleanValue;
 
                 if (!strict)
-                    return default;
+                    return false;
 
                 throw new FormatException($"Unable to parse boolean from: {text}");
             }
@@ -665,7 +665,7 @@ namespace TwitchDownloaderCore.Models
                 var temp = text[keyName.Length..];
                 temp = temp[..NextKeyStart(temp)];
 
-                if (DateTimeOffset.TryParse(temp, null, DateTimeStyles.AssumeUniversal, out var dateTimeOffset))
+                if (DateTimeOffset.TryParse(temp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dateTimeOffset))
                     return dateTimeOffset;
 
                 if (!strict)
