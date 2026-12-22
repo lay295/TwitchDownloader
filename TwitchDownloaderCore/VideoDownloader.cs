@@ -179,7 +179,7 @@ namespace TwitchDownloaderCore
                 _progress.LogWarning($"Byte range was {map.ByteRange}, but is not yet implemented!");
             }
 
-            var destinationFile = Path.Combine(_vodCacheDir, map.Uri);
+            var destinationFile = Path.Combine(_vodCacheDir, FilenameService.ReplaceInvalidFilenameChars(map.Uri));
 
             var uri = new Uri(baseUrl, map.Uri);
             _progress.LogVerbose($"Downloading header file from '{uri}' to '{destinationFile}'");
