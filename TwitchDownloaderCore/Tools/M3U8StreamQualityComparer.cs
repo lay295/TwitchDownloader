@@ -5,6 +5,7 @@ namespace TwitchDownloaderCore.Tools
 {
     public class M3U8StreamQualityComparer : IComparer<M3U8.Stream>
     {
+        // If the streams are deemed to be equal, return 1. Otherwise List.Sort() will discard streams.
         public int Compare(M3U8.Stream x, M3U8.Stream y)
         {
             if (x?.StreamInfo is null)
