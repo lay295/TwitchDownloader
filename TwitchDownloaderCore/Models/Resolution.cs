@@ -8,7 +8,7 @@ namespace TwitchDownloaderCore.Models
 
         public bool HasWidth => Width > 0;
 
-        public uint Pixels => Width * Height;
+        public uint Pixels => Math.Max(1, Width) * Height;
 
         public override string ToString() => $"{Width}x{Height}";
 
