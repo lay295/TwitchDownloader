@@ -75,7 +75,7 @@ namespace TwitchDownloaderCore.Extensions
 
         public static bool IsSource(this M3U8.Stream stream)
             => stream.Path.Contains("/chunked/", StringComparison.OrdinalIgnoreCase) ||
-                stream.StreamInfo.IvsVariantSource.Contains("source", StringComparison.OrdinalIgnoreCase);
+               stream.StreamInfo.IvsVariantSource.Contains("source", StringComparison.OrdinalIgnoreCase);
 
         public static bool IsAudioOnly(this M3U8.Stream stream)
             => stream.Path.Contains("/audio_only/", StringComparison.OrdinalIgnoreCase) ||
@@ -119,14 +119,39 @@ namespace TwitchDownloaderCore.Extensions
                 return m3u8;
             }
 
-            var pathFormat = m3u8.Streams.First().Path.ReplaceNthOccurrence('/', ^2, "{0}");
+            var isPortraitOnlyVod =
+                m3u8.Streams
+                    .Where(x => x.Orientation() is not VideoOrientation.None)
+                    .All(x => x.Orientation() is VideoOrientation.Portrait)
+                && unavailableMedia
+                    .Where(x => Resolution.TryParse(x.Resolution, out _))
+                    .All(x => x.StableVariantId.Contains("-portrait", StringComparison.OrdinalIgnoreCase));
 
-            var unavailableStreams = unavailableMedia.Select(x =>
-            {
-                var streamInfo = new M3U8.Stream.ExtStreamInfo(0, x.Bandwidth, x.Codecs.Split(','), M3U8.Stream.ExtStreamInfo.StreamResolution.Parse(x.Resolution), x.FrameRate, x.StableVariantId, x.IvsName, x.IvsGroups, x.VariantSource);
-                var path = string.Format(pathFormat, x.StableVariantId);
-                return new M3U8.Stream(streamInfo, path);
-            });
+            // Get the highest resolution, filtering out portrait streams for non-portrait VODs
+            var sourceMedia = unavailableMedia
+                .Index()
+                .Where(x => string.Equals(x.Item.VariantSource, "source", StringComparison.OrdinalIgnoreCase))
+                .WhereOnlyIf(x => !x.Item.StableVariantId.Contains("-portrait", StringComparison.OrdinalIgnoreCase), !isPortraitOnlyVod)
+                .Select(x => (x.Index, Resolution.TryParse(x.Item.Resolution, out var res) ? res : default))
+                .Cast<(int Index, Resolution Resolution)?>() // Nullable tuple so .MaxBy() doesn't throw
+                .MaxBy(x => x!.Value.Resolution.Pixels)
+                .GetValueOrDefault((-1, default));
+
+            // Build unavailable m3u8 streams
+            var pathFormat = m3u8.Streams.First().Path.ReplaceNthOccurrence('/', ^2, "{0}");
+            var unavailableStreams = unavailableMedia
+                .Index()
+                .Select(x =>
+                {
+                    var media = x.Item;
+                    var isSource = x.Index == sourceMedia.Index;
+                    var resolution = Resolution.TryParse(media.Resolution, out var resolution1) ? resolution1 : default;
+
+                    var streamInfo = new M3U8.Stream.ExtStreamInfo(0, media.Bandwidth, media.Codecs.Split(','), resolution, media.FrameRate, media.StableVariantId, media.IvsName, media.IvsGroups, media.VariantSource);
+                    var useChunkedPathId = isSource && (media.AuthorizationReasons?.Contains("AUTHZ_NOT_LOGGED_IN") ?? false);
+                    var path = string.Format(pathFormat, useChunkedPathId ? "chunked" : media.StableVariantId); // Usher v2 doesn't return GROUP-ID. Assume the highest resolution uses /chunked/
+                    return new M3U8.Stream(streamInfo, path);
+                });
 
             var allStreams = unavailableStreams
                 .Where(x => m3u8.Streams.All(y => x.Path != y.Path))
@@ -134,7 +159,6 @@ namespace TwitchDownloaderCore.Extensions
 
             var newM3u8 = m3u8 with { Streams = allStreams.ToArray() };
             newM3u8.SortStreamsByQuality();
-
             return newM3u8;
         }
     }
