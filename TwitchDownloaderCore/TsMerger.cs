@@ -47,6 +47,7 @@ namespace TwitchDownloaderCore
             var isM3U8 = false;
             var isFirst = true;
             var fileList = new List<string>();
+            var inputBaseDir = Path.GetFullPath(Path.GetDirectoryName(mergeOptions.InputFile)!);
             await using (var fs = File.Open(mergeOptions.InputFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 using var sr = new StreamReader(fs);
@@ -60,7 +61,7 @@ namespace TwitchDownloaderCore
 
                     if (isM3U8 && line.StartsWith('#')) continue;
 
-                    fileList.Add(line);
+                    fileList.Add(Path.Combine(inputBaseDir, line));
                 }
             }
 
