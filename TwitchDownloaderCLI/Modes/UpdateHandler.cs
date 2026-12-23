@@ -233,7 +233,7 @@ namespace TwitchDownloaderCLI.Modes
                     File.Delete(backupPath);
                 }
 
-                File.Move(currentExePath, backupPath);
+                File.Move(currentExePath, backupPath, true);
 
                 progress.LogVerbose($"Successfully created backup of current version at {backupPath}");
             }
