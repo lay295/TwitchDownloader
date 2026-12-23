@@ -482,40 +482,13 @@ namespace TwitchDownloaderCore
                 }
             };
 
-            var args = new List<string>
-            {
-                "-stats",
-                "-y",
-                "-avoid_negative_ts", "make_zero",
-                "-analyzeduration", $"{int.MaxValue}",
-                "-probesize", $"{int.MaxValue}",
-                "-f", "concat",
-                "-max_streams", $"{int.MaxValue}",
-                "-i", concatListPath,
-                "-i", metadataPath,
-                "-map_metadata", "1",
-                (disableAudioCopy ? "-c:v" : "-c"), "copy",
-                outputFile.FullName
-            };
-
             if (disableAudioCopy)
             {
                 // Some VODs have bad audio data which FFmpeg doesn't like in copy mode. See lay295#1121 for more info
                 _progress.LogVerbose("Running with audio copy disabled.");
             }
 
-            if (endDuration > 0)
-            {
-                args.Insert(0, "-t");
-                args.Insert(1, videoLength.TotalSeconds.ToString(CultureInfo.InvariantCulture));
-            }
-
-            if (startOffset > 0)
-            {
-                args.Insert(0, "-ss");
-                args.Insert(1, startOffset.ToString(CultureInfo.InvariantCulture));
-            }
-
+            var args = GetVideoCopyArgs(outputFile, concatListPath, metadataPath, startOffset, endDuration, videoLength, disableAudioCopy);
             foreach (var arg in args)
             {
                 process.StartInfo.ArgumentList.Add(arg);
@@ -561,6 +534,41 @@ namespace TwitchDownloaderCore
                     return x;
                 }));
             }
+        }
+
+        private static List<string> GetVideoCopyArgs(FileInfo outputFile, string concatListPath, string metadataPath, decimal startOffset, decimal endDuration, TimeSpan videoLength, bool disableAudioCopy)
+        {
+            var args = new List<string>
+            {
+                "-stats",
+                "-y",
+                "-avoid_negative_ts", "make_zero",
+                "-analyzeduration", $"{int.MaxValue}",
+                "-probesize", $"{int.MaxValue}",
+                "-f", "concat",
+                "-max_streams", $"{int.MaxValue}",
+                // FFmpeg resolves the parts against this path as if it were a URL, dropping everything after a '#'.
+                // The working directory is the cache directory, so the file name is enough. See lay295#1515 for more info
+                "-i", Path.GetFileName(concatListPath),
+                "-i", metadataPath,
+                "-map_metadata", "1",
+                (disableAudioCopy ? "-c:v" : "-c"), "copy",
+                outputFile.FullName
+            };
+
+            if (endDuration > 0)
+            {
+                args.Insert(0, "-t");
+                args.Insert(1, videoLength.TotalSeconds.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (startOffset > 0)
+            {
+                args.Insert(0, "-ss");
+                args.Insert(1, startOffset.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return args;
         }
 
         [GeneratedRegex(@"(?<=time=)(\d\d):(\d\d):(\d\d)\.(\d\d)")]
