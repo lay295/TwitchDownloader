@@ -9,9 +9,6 @@ namespace TwitchDownloaderCore.Tests.RenderTests
 {
     public class UsernameRenderingTests
     {
-        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetInterTypeface")]
-        private static extern SKTypeface GetInterTypeface(ChatRenderer? _, SKFontStyle style);
-
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "nameFont")]
         private static extern ref SKPaint GetNameFont(ChatRenderer renderer);
 
@@ -19,24 +16,28 @@ namespace TwitchDownloaderCore.Tests.RenderTests
         private static extern void DrawUsername(ChatRenderer renderer, Comment comment, List<SectionImage> sections,
             ref Point position, Point defaultPosition, bool appendColon, SKColor? colorOverride, int commentIndex);
 
-        [Fact]
-        public void DrawUsernameUsesConfiguredFontWhenItSupportsAccentedName()
+        [Theory]
+        [InlineData("Élise")]
+        [InlineData("Björn")]
+        [InlineData("Félix")]
+        [InlineData("Nicolàs")]
+        [InlineData("Zoë")]
+        [InlineData("Françoise")]
+        [InlineData("Taïs")]
+        [InlineData("Anežka")]
+        public void DrawUsernameUsesConfiguredFontWhenItSupportsAccentedName(string username)
         {
-            var options = new ChatRenderOptions { ChatWidth = 600, UsernameFontScale = 2 };
-            using var typeface = GetInterTypeface(null, SKFontStyle.Bold);
+            var options = new ChatRenderOptions { ChatWidth = 600, UsernameFontScale = 2, Font = null };
             using var renderer = new ChatRenderer(options, StubTaskProgress.Instance);
             using var section = new SectionImage(options.ChatWidth, options.SectionHeight);
             var nameFont = GetNameFont(renderer);
-            nameFont.Typeface = typeface;
-
-            const string username = "Élise";
-            Assert.True(nameFont.ContainsGlyphs(username));
             var comment = new Comment { commenter = new Commenter { display_name = username } };
             var position = new Point();
 
             DrawUsername(renderer, comment, [section], ref position, default, true, SKColors.White, 0);
 
-            var expectedWidth = (int)Math.Floor(nameFont.MeasureText(username + ":") + options.WordSpacing);
+            var expectedWidth = (int)(nameFont.MeasureText(username + ":") + options.WordSpacing);
+            Assert.True(nameFont.ContainsGlyphs(username));
             Assert.Equal(expectedWidth, position.X);
         }
     }

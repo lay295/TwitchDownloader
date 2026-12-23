@@ -138,7 +138,7 @@ namespace TwitchDownloaderCore
             }
             FloorCommentOffsets(chatRoot.comments);
 
-            if (renderOptions.Font == "Inter Embedded")
+            if (renderOptions.Font is null or "Inter Embedded")
             {
                 nameFont.Typeface = GetInterTypeface(renderOptions.UsernameFontStyle);
                 messageFont.Typeface = GetInterTypeface(renderOptions.MessageFontStyle);
