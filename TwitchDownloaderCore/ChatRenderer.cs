@@ -1734,10 +1734,10 @@ namespace TwitchDownloaderCore
 
         private void DrawUsername(Comment comment, List<SectionImage> sectionImages, ref Point drawPos, Point defaultPos, bool appendColon = true, SKColor? colorOverride = null, int commentIndex = 0)
         {
-            var username = comment.commenter.display_name;
+            var displayName = comment.commenter.display_name;
             var userColor = colorOverride ?? (comment.message.user_color is not null
                 ? SKColor.Parse(comment.message.user_color)
-                : DefaultUsernameColors[Math.Abs(username.GetHashCode()) % DefaultUsernameColors.Length]);
+                : DefaultUsernameColors[Math.Abs(displayName.GetHashCode()) % DefaultUsernameColors.Length]);
 
             if (colorOverride is null && renderOptions.AdjustUsernameVisibility)
             {
@@ -1745,12 +1745,14 @@ namespace TwitchDownloaderCore
                 userColor = AdjustUsernameVisibility(userColor, backgroundColor);
             }
 
-            var userPaint = username.Any(IsNotAscii) && !nameFont.ContainsGlyphs(username)
-                ? GetFallbackFont(username.First(IsNotAscii))
+            var userPaint = displayName.Any(IsNotAscii) && !nameFont.ContainsGlyphs(displayName)
+                ? GetFallbackFont(displayName.First(IsNotAscii))
                 : nameFont;
 
             userPaint.Color = userColor;
-            var usernameText = appendColon ? username + ":" : username;
+            var usernameText = appendColon
+                ? displayName + ":"
+                : displayName;
 
             // Center the username using its own font metrics so a scaled username font stays vertically
             // centered within the section, then restore drawPos.Y for the message text that follows.
