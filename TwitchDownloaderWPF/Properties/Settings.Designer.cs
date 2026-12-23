@@ -1100,5 +1100,29 @@ namespace TwitchDownloaderWPF.Properties {
                 this["AvatarScale"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("2")]
+        public int SearchDateSorting {
+            get {
+                return ((int)(this["SearchDateSorting"]));
+            }
+            set {
+                this["SearchDateSorting"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int SearchVideoType {
+            get {
+                return ((int)(this["SearchVideoType"]));
+            }
+            set {
+                this["SearchVideoType"] = value;
+            }
+        }
     }
 }
