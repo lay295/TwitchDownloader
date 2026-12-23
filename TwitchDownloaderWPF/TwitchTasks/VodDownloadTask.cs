@@ -39,11 +39,9 @@ namespace TwitchDownloaderWPF.TwitchTasks
                     return;
                 }
 
-                if (!TokenSource.IsCancellationRequested)
+                if (DelayCompleted)
                 {
                     // Waiting for the video to go offline must not use up a slot, so queue up again and let the task manager apply the parallel limit
-                    DelayCompleted = true;
-                    ChangeStatus(TwitchTaskStatus.Ready);
                     return;
                 }
             }
