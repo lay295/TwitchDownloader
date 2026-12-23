@@ -15,6 +15,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TwitchDownloaderCore.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--<EmbeddedResource Include="Resources\InterVariable.ttf" />-->
     <!--<EmbeddedResource Include="Resources\InterVariable-Italic.ttf" />-->
     <EmbeddedResource Include="Resources\Inter-Regular.ttf" />
