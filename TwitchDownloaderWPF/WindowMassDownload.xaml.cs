@@ -325,26 +325,26 @@ namespace TwitchDownloaderWPF
 
         private async void ComboSortByDate_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsInitialized)
-            {
-                period = ((ComboBoxItem)ComboSortByDate.SelectedItem).Tag.ToString();
-                Settings.Default.SearchDateSorting = ComboSortByDate.SelectedIndex;
-                Settings.Default.Save();
-                ResetLists();
-                await UpdateList();
-            }
+            if (!IsInitialized)
+                return;
+
+            period = ((ComboBoxItem)ComboSortByDate.SelectedItem).Tag.ToString();
+            Settings.Default.SearchDateSorting = ComboSortByDate.SelectedIndex;
+            Settings.Default.Save();
+            ResetLists();
+            await UpdateList();
         }
 
         private async void ComboSortByVideoType_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (IsInitialized)
-            {
-                videoType = ((ComboBoxItem)ComboSortByVideoType.SelectedItem).Tag.ToString();
-                Settings.Default.SearchVideoType = ComboSortByVideoType.SelectedIndex;
-                Settings.Default.Save();
-                ResetLists();
-                await UpdateList();
-            }
+            if (!IsInitialized)
+                return;
+
+            videoType = ((ComboBoxItem)ComboSortByVideoType.SelectedItem).Tag.ToString();
+            Settings.Default.SearchVideoType = ComboSortByVideoType.SelectedIndex;
+            Settings.Default.Save();
+            ResetLists();
+            await UpdateList();
         }
 
         private void btnSelectAll_Click(object sender, RoutedEventArgs e)
