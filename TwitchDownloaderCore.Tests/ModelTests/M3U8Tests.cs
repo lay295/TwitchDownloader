@@ -552,6 +552,9 @@ namespace TwitchDownloaderCore.Tests.ModelTests
         [InlineData(100, 200, "100@200", "")]
         [InlineData(100, 200, "#EXT-X-BYTERANGE:100@200", "#EXT-X-BYTERANGE:")]
         [InlineData(100, 200, "BYTERANGE=100@200", "BYTERANGE=")]
+        [InlineData(100, 0, "100", "")]
+        [InlineData(100, 0, "#EXT-X-BYTERANGE:100", "#EXT-X-BYTERANGE:")]
+        [InlineData(100, 0, "BYTERANGE=100", "BYTERANGE=")]
         public void CorrectlyParsesByteRange(uint length, uint start, string byteRangeString, string key)
         {
             var expected = new M3U8.ByteRange(length, start);
@@ -565,6 +568,9 @@ namespace TwitchDownloaderCore.Tests.ModelTests
         [InlineData("429496729500@1")]
         [InlineData("1@429496729500")]
         [InlineData("42949672950000")]
+        [InlineData("12@@43")]
+        [InlineData("123@abc")]
+        [InlineData("abcdef")]
         public void ThrowsFormatExceptionForBadByteRangeString(string byteRangeString)
         {
             Assert.Throws<FormatException>(() => M3U8.ByteRange.Parse(byteRangeString, default));
