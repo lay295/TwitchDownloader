@@ -33,6 +33,7 @@ namespace TwitchDownloaderCore.Tools
         {
             if (bandwidth < 1)
                 return 0;
+
             if (endTime < startTime)
                 return 0;
 

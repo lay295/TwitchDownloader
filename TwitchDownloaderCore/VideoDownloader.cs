@@ -194,6 +194,10 @@ namespace TwitchDownloaderCore
             var videoSizeInBytes = VideoSizeEstimator.EstimateVideoSize(bandwidth,
                 downloadOptions.TrimBeginning ? downloadOptions.TrimBeginningTime : TimeSpan.Zero,
                 downloadOptions.TrimEnding ? downloadOptions.TrimEndingTime : videoLength);
+
+            if (videoSizeInBytes < 1)
+                return;
+
             var tempFolderDrive = DriveHelper.GetOutputDrive(_vodCacheDir);
             var destinationDrive = DriveHelper.GetOutputDrive(downloadOptions.Filename);
 
