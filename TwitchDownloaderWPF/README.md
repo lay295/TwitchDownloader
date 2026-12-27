@@ -7,6 +7,7 @@ This document is also available in:
 - [**German / Deutsch**](README_de.md)
 - [**Japanese / 日本語**](README_ja.md)
 - [**Portuguese (Brazil) / Português (Brasil)**](README_pt-br.md)
+- [**Portuguese (Portugal) / Português (Portugal)**](README_pt-pt.md)
 - [**Simplified Chinese / 简体中文**](README_zh-cn.md)
 - [**Traditonal Chinese / 繁體中文**](README_zh-tw.md)
 
