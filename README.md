@@ -17,6 +17,7 @@ This document is also available in:
 - [**Italian / Italiano**](README_it.md)
 - [**Japanese / 日本語**](README_ja.md)
 - [**Portuguese (Brazil) / Português (Brasil)**](README_pt-br.md)
+- [**Portuguese (Portugal) / Português (Portugal)**](README_pt-pt.md)
 - [**Russian / Русский**](README_ru.md)
 - [**Spanish / Español**](README_es.md)
 - [**Turkish / Türkçe**](README_tr.md)
