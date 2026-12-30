@@ -1277,7 +1277,7 @@ namespace TwitchDownloaderCore
                     var subEmoji = textElement[range];
 
                     var lookupKey = subEmoji.Length <= stackSpace.Length ? stackSpace : new char[subEmoji.Length];
-                    var written = subEmoji.CopyToExcept(stackSpace, EmojiExcludeChars);
+                    var written = subEmoji.CopyToExcept(lookupKey, EmojiExcludeChars);
                     if (emojiLookup.ContainsKey(lookupKey[..written]))
                     {
                         firstEmoji = index;
@@ -1324,7 +1324,7 @@ namespace TwitchDownloaderCore
                 fragmentSlice = fragmentSlice[elementLength..];
 
                 var lookupKey = elementLength <= stackSpace.Length ? stackSpace : new char[elementLength];
-                var written = textElement.CopyToExcept(stackSpace, EmojiExcludeChars);
+                var written = textElement.CopyToExcept(lookupKey, EmojiExcludeChars);
                 if (!emojiLookup.TryGetValue(lookupKey[..written], out var emojiImage))
                 {
                     emojiImage = SplitZwjEmoji(sectionImages, emotePositionList, ref drawPos, defaultPos, bitsCount, highlightWords, textElement, emojiLookup);
@@ -1378,8 +1378,6 @@ namespace TwitchDownloaderCore
         private SKImage SplitZwjEmoji(List<SectionImage> sectionImages, List<EmotePosition> emotePositionList, ref Point drawPos, Point defaultPos, int bitsCount, bool highlightWords, ReadOnlySpan<char> textElement,
             Dictionary<string, SKImage>.AlternateLookup<ReadOnlySpan<char>> emojiLookup)
         {
-            Span<char> stackSpace = stackalloc char[16];
-
             if (!textElement.Contains(ZERO_WIDTH_JOINER))
             {
                 return null;
@@ -1396,7 +1394,7 @@ namespace TwitchDownloaderCore
                 subEmoji = textElement[range];
             }
 
-            var lookupKey = subEmoji.Length <= stackSpace.Length ? stackSpace : new char[subEmoji.Length];
+            var lookupKey = subEmoji.Length <= 16 ? stackalloc char[subEmoji.Length] : new char[subEmoji.Length];
             var written = subEmoji.CopyToExcept(lookupKey, EmojiExcludeChars);
             return emojiLookup.TryGetValue(lookupKey[..written], out var emojiImage)
                 ? emojiImage
@@ -1923,15 +1921,15 @@ namespace TwitchDownloaderCore
             var timestamp = new TimeSpan(0, 0, (int)comment.content_offset_seconds);
 
             const int MAX_TIMESTAMP_LENGTH = 8; // 48:00:00
-            Span<char> timestampStackSpace = stackalloc char[MAX_TIMESTAMP_LENGTH];
+            Span<char> formatBuf = stackalloc char[MAX_TIMESTAMP_LENGTH];
             ReadOnlySpan<char> formattedTimestamp = timestamp.Ticks switch
             {
                 >= 24 * TimeSpan.TicksPerHour => TimeSpanHFormat.ReusableInstance.Format(@"HH\:mm\:ss", timestamp),
-                >= 1 * TimeSpan.TicksPerHour => timestamp.TryFormat(timestampStackSpace, out var charsWritten, @"h\:mm\:ss")
-                    ? timestampStackSpace[..charsWritten]
+                >= 1 * TimeSpan.TicksPerHour => timestamp.TryFormat(formatBuf, out var charsWritten, @"h\:mm\:ss")
+                    ? formatBuf[..charsWritten]
                     : timestamp.ToString(@"h\:mm\:ss"),
-                _ => timestamp.TryFormat(timestampStackSpace, out var charsWritten, @"m\:ss")
-                    ? timestampStackSpace[..charsWritten]
+                _ => timestamp.TryFormat(formatBuf, out var charsWritten, @"m\:ss")
+                    ? formatBuf[..charsWritten]
                     : timestamp.ToString(@"m\:ss")
             };
 
