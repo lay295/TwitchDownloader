@@ -423,8 +423,8 @@ namespace TwitchDownloaderCore
 
             ffmpegStream.Dispose();
             maskStream?.Dispose();
-            ffmpegProcess.WaitForExit(TimeSpan.FromSeconds(100));
-            maskProcess?.WaitForExit(TimeSpan.FromSeconds(100));
+            ffmpegProcess.WaitForExit(TimeSpan.FromSeconds(15));
+            maskProcess?.WaitForExit(TimeSpan.FromSeconds(15));
         }
 
         private static unsafe void SetFrameMask(ReadOnlySpan<byte> frame, Span<byte> maskBytes)
