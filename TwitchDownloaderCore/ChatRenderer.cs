@@ -1657,28 +1657,29 @@ namespace TwitchDownloaderCore
             }
 
             // Cut in half until <= width
-            var length = text.Length;
+            var newText = text;
+            var length = newText.Length;
             do
             {
                 length /= 2;
             }
-            while (MeasureText(text[..length], textFont, isRtl, shaper) > maxWidth);
+            while (MeasureText(newText[..length], textFont, isRtl, shaper) > maxWidth);
 
             // Add chars until greater than width, then remove the last
             do
             {
                 length++;
-            } while (MeasureText(text[..length], textFont, isRtl, shaper) < maxWidth);
-            text = text[..(length - 1)];
+            } while (MeasureText(newText[..length], textFont, isRtl, shaper) < maxWidth);
+            newText = newText[..(length - 1)];
 
             // Cut at the last delimiter character if applicable
-            var delimiterIndex = text.LastIndexOfAny(delimiters);
+            var delimiterIndex = newText.LastIndexOfAny(delimiters);
             if (delimiterIndex != -1)
             {
-                return text[..(delimiterIndex + 1)];
+                newText = newText[..(delimiterIndex + 1)];
             }
 
-            return text;
+            return newText;
         }
 
         /// <summary>
