@@ -423,9 +423,8 @@ namespace TwitchDownloaderCore
 
             ffmpegStream.Dispose();
             maskStream?.Dispose();
-
-            ffmpegProcess.WaitForExit(100_000);
-            maskProcess?.WaitForExit(100_000);
+            ffmpegProcess.WaitForExit(TimeSpan.FromSeconds(100));
+            maskProcess?.WaitForExit(TimeSpan.FromSeconds(100));
         }
 
         private static unsafe void SetFrameMask(ReadOnlySpan<byte> frame, Span<byte> maskBytes)
@@ -644,6 +643,8 @@ namespace TwitchDownloaderCore
                     }
                 }
             }
+
+            _animCanvas.Flush();
         }
 
         private static int ComputeAnimFrameIndex(TwitchEmote emote, long currentTickMs)
@@ -761,7 +762,7 @@ namespace TwitchDownloaderCore
                 int commentsDrawn = 0;
                 int commentListIndex = commentList.Count - 1;
                 int frameHeight = renderOptions.ChatHeight;
-                var frameWidth = lastUpdate.Image.Width;
+                int frameWidth = renderOptions.ChatWidth;
                 frameCanvas.Clear(renderOptions.BackgroundColor);
 
                 while (commentListIndex >= 0 && frameHeight > -renderOptions.VerticalPadding)
