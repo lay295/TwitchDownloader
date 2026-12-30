@@ -419,8 +419,7 @@ namespace TwitchDownloaderCore
             _progress.ReportProgress(100, stopwatch.Elapsed, TimeSpan.Zero);
             _progress.LogInfo($"FINISHED. RENDER TIME: {stopwatch.Elapsed.TotalSeconds:F1}s SPEED: {(endTick - startTick) / (double)renderOptions.Framerate / stopwatch.Elapsed.TotalSeconds:F2}x");
 
-            latestUpdate?.Image.Dispose();
-            latestUpdate?.Comments.ForEach(x => x.Image.Dispose());
+            latestUpdate?.Dispose();
 
             ffmpegStream.Dispose();
             maskStream?.Dispose();
@@ -794,7 +793,7 @@ namespace TwitchDownloaderCore
                 int removeCount = commentList.Count - commentsDrawn;
                 for (int i = 0; i < removeCount; i++)
                 {
-                    commentList[i].Image.Dispose();
+                    commentList[i].Dispose();
                 }
                 commentList.RemoveRange(0, removeCount);
             }
