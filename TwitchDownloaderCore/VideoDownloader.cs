@@ -539,11 +539,11 @@ namespace TwitchDownloaderCore
 
             _progress.LogVerbose($"Running \"{downloadOptions.FfmpegPath}\" in \"{process.StartInfo.WorkingDirectory}\" with args: {CombineArguments(process.StartInfo.ArgumentList)}");
 
+            process.Start();
+            process.BeginErrorReadLine();
+
             try
             {
-                process.Start();
-                process.BeginErrorReadLine();
-
                 await using var logWriter = File.AppendText(Path.Combine(_vodCacheDir, "ffmpegLog.txt"));
                 logWriter.AutoFlush = true;
                 do // We cannot handle logging inside the ErrorDataReceived lambda because more than 1 can come in at once and cause a race condition. lay295#598
