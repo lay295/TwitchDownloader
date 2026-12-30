@@ -11,6 +11,10 @@ namespace TwitchDownloaderCore.Tools
             public byte DownloadAttempts;
             public bool TryUnmute;
             /// <summary>
+            /// True once the part has been downloaded and its file size verified.
+            /// </summary>
+            public bool Completed;
+            /// <summary>
             /// The state of the part to fetch the audio from. Null if not applicable.
             ///
             /// Not yet implemented.
@@ -70,6 +74,22 @@ namespace TwitchDownloaderCore.Tools
             }
 
             VodAirDate = vodAirDate;
+        }
+
+        /// <returns>
+        /// <see langword="true"/> if <paramref name="partName"/> was downloaded and its file in <paramref name="cacheFolder"/> has the expected size.
+        /// A part whose download never finished is not complete, even if its file only contains the header.
+        /// </returns>
+        public bool IsPartComplete(string partName, string cacheFolder)
+        {
+            var partState = PartStates[partName];
+            if (!partState.Completed)
+            {
+                return false;
+            }
+
+            var fi = new FileInfo(Path.Combine(cacheFolder, DownloadTools.RemoveQueryString(partName)));
+            return fi.Exists && fi.Length > 0 && fi.Length == partState.ExpectedFileSize + HeaderFileSize;
         }
     }
 }

@@ -42,32 +42,47 @@ namespace TwitchDownloaderCore.Tools
 
         private void Execute()
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken);
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken);
 
-            while (!_downloadState.PartQueue.IsEmpty)
+            try
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-
-                if (_downloadState.PartQueue.TryDequeue(out var videoPart))
+                while (!_downloadState.PartQueue.IsEmpty)
                 {
-                    try
+                    _cancellationToken.ThrowIfCancellationRequested();
+
+                    if (_downloadState.PartQueue.TryDequeue(out var videoPart))
                     {
-                        var result = DownloadVideoPartAsync(videoPart, cts).GetAwaiter().GetResult();
-                        if (!result)
+                        // Disarm a download timer left over from a failed attempt so it cannot cancel this part.
+                        // A source whose timer has already fired cannot be reset, so replace it.
+                        if (!cts.TryReset())
                         {
-                            Thread.Sleep(Random.Shared.Next(100, 1_000));
-                            _downloadState.PartQueue.Enqueue(videoPart);
+                            cts.Dispose();
+                            cts = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken);
+                        }
+
+                        try
+                        {
+                            var result = DownloadVideoPartAsync(videoPart, cts).GetAwaiter().GetResult();
+                            if (!result)
+                            {
+                                Thread.Sleep(Random.Shared.Next(100, 1_000));
+                                _downloadState.PartQueue.Enqueue(videoPart);
+                            }
+                        }
+                        catch (Exception ex) when (!_cancellationToken.IsCancellationRequested)
+                        {
+                            // Deliberately do not re-enqueue the part on exceptions. It is redownloaded or replaced
+                            // with a stub after verification. Keep the thread alive so the other parts still download.
+                            _logger.LogVerbose($"Error while downloading {videoPart}: {ex.Message}");
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        // Deliberately do not re-enqueue the part on exceptions
-                        _logger.LogVerbose($"Error while downloading {videoPart}: {ex.Message}");
-                        throw;
-                    }
-                }
 
-                Thread.Sleep(Random.Shared.Next(25, 100));
+                    Thread.Sleep(Random.Shared.Next(25, 100));
+                }
+            }
+            finally
+            {
+                cts.Dispose();
             }
         }
 
@@ -83,18 +98,22 @@ namespace TwitchDownloaderCore.Tools
                 && partFi.Length == partState.ExpectedFileSize + _downloadState.HeaderFileSize)
             {
                 _logger.LogWarning($"Tried to redownload already downloaded part: {videoPartName}.");
+                partState.Completed = true;
                 return true;
             }
 
+            // Check download attempts
+            const int MAX_DOWNLOAD_ATTEMPTS = 5;
+            if (partState.DownloadAttempts++ >= MAX_DOWNLOAD_ATTEMPTS)
+            {
+                throw new Exception($"{videoPartName} failed to download after {partState.DownloadAttempts - 1} attempts.");
+            }
+
+            // The part file is about to be overwritten
+            partState.Completed = false;
+
             try
             {
-                // Check download attempts
-                const int MAX_DOWNLOAD_ATTEMPTS = 5;
-                if (partState.DownloadAttempts++ >= MAX_DOWNLOAD_ATTEMPTS)
-                {
-                    throw new Exception($"{videoPartName} failed to download after {partState.DownloadAttempts - 1} attempts.");
-                }
-
                 // Download file
                 long downloadSize;
                 if (partState.TryUnmute && videoPartName.Contains("-muted"))
@@ -143,6 +162,7 @@ namespace TwitchDownloaderCore.Tools
                 }
 
                 CheckTsLength(partFile, partFi.Length);
+                partState.Completed = true;
             }
             catch (HttpRequestException ex) when (partState.TryUnmute && ex.StatusCode is HttpStatusCode.Forbidden)
             {
@@ -168,11 +188,20 @@ namespace TwitchDownloaderCore.Tools
                 await Delay(1_000, cancellationTokenSource.Token);
                 return false;
             }
-            catch (TaskCanceledException ex) when (ex.Message.Contains("HttpClient.Timeout"))
+            catch (OperationCanceledException) when (!_cancellationToken.IsCancellationRequested)
             {
+                // Either the HttpClient timed out or the download took too long and DownloadFileAsync's timer canceled it
                 _logger.LogVerbose($"{videoPartName} timed out.");
 
-                await Delay(5_000, cancellationTokenSource.Token);
+                await Delay(5_000, _cancellationToken);
+                return false;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // e.g. an IOException while writing the part file, such as when the disk is full
+                _logger.LogVerbose($"{videoPartName}: {ex.Message}");
+
+                await Delay(1_000, _cancellationToken);
                 return false;
             }
 
