@@ -286,15 +286,8 @@ namespace TwitchDownloaderCore.Extensions
         public static int LengthInTextElements(this ReadOnlySpan<char> str)
         {
             var length = 0;
-
-            var slice = str;
-            while (!slice.IsEmpty)
+            for (var slice = str; !slice.IsEmpty; slice = slice[StringInfo.GetNextTextElementLength(slice)..])
             {
-                var elementLength = char.IsAscii(slice[0])
-                    ? 1
-                    : StringInfo.GetNextTextElementLength(slice);
-
-                slice = slice[elementLength..];
                 length++;
             }
 
