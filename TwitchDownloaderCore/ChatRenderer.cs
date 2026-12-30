@@ -419,14 +419,12 @@ namespace TwitchDownloaderCore
             _progress.ReportProgress(100, stopwatch.Elapsed, TimeSpan.Zero);
             _progress.LogInfo($"FINISHED. RENDER TIME: {stopwatch.Elapsed.TotalSeconds:F1}s SPEED: {(endTick - startTick) / (double)renderOptions.Framerate / stopwatch.Elapsed.TotalSeconds:F2}x");
 
-            latestUpdate?.Image.Dispose();
-            latestUpdate?.Comments.ForEach(x => x.Image.Dispose());
+            latestUpdate?.Dispose();
 
             ffmpegStream.Dispose();
             maskStream?.Dispose();
-
-            ffmpegProcess.WaitForExit(100_000);
-            maskProcess?.WaitForExit(100_000);
+            ffmpegProcess.WaitForExit(TimeSpan.FromSeconds(15));
+            maskProcess?.WaitForExit(TimeSpan.FromSeconds(15));
         }
 
         private static unsafe void SetFrameMask(ReadOnlySpan<byte> frame, Span<byte> maskBytes)
@@ -645,6 +643,8 @@ namespace TwitchDownloaderCore
                     }
                 }
             }
+
+            _animCanvas.Flush();
         }
 
         private static int ComputeAnimFrameIndex(TwitchEmote emote, long currentTickMs)
@@ -762,7 +762,7 @@ namespace TwitchDownloaderCore
                 int commentsDrawn = 0;
                 int commentListIndex = commentList.Count - 1;
                 int frameHeight = renderOptions.ChatHeight;
-                var frameWidth = lastUpdate.Image.Width;
+                int frameWidth = renderOptions.ChatWidth;
                 frameCanvas.Clear(renderOptions.BackgroundColor);
 
                 while (commentListIndex >= 0 && frameHeight > -renderOptions.VerticalPadding)
@@ -794,7 +794,7 @@ namespace TwitchDownloaderCore
                 int removeCount = commentList.Count - commentsDrawn;
                 for (int i = 0; i < removeCount; i++)
                 {
-                    commentList[i].Image.Dispose();
+                    commentList[i].Dispose();
                 }
                 commentList.RemoveRange(0, removeCount);
             }
@@ -1278,7 +1278,7 @@ namespace TwitchDownloaderCore
                     var subEmoji = textElement[range];
 
                     var lookupKey = subEmoji.Length <= stackSpace.Length ? stackSpace : new char[subEmoji.Length];
-                    var written = subEmoji.CopyToExcept(stackSpace, EmojiExcludeChars);
+                    var written = subEmoji.CopyToExcept(lookupKey, EmojiExcludeChars);
                     if (emojiLookup.ContainsKey(lookupKey[..written]))
                     {
                         firstEmoji = index;
@@ -1293,7 +1293,6 @@ namespace TwitchDownloaderCore
 
         private void DrawEmojiMessage(List<SectionImage> sectionImages, List<EmotePosition> emotePositionList, ref Point drawPos, Point defaultPos, int bitsCount, ReadOnlySpan<char> fragment, bool highlightWords, int firstEmoji = -1)
         {
-            var emojiMatches = new List<string>();
             var emojiLookup = _emojiCache.GetAlternateLookup<ReadOnlySpan<char>>();
             Span<char> stackSpace = stackalloc char[16];
 
@@ -1325,11 +1324,11 @@ namespace TwitchDownloaderCore
                 fragmentSlice = fragmentSlice[elementLength..];
 
                 var lookupKey = elementLength <= stackSpace.Length ? stackSpace : new char[elementLength];
-                var written = textElement.CopyToExcept(stackSpace, EmojiExcludeChars);
+                var written = textElement.CopyToExcept(lookupKey, EmojiExcludeChars);
                 if (!emojiLookup.TryGetValue(lookupKey[..written], out var emojiImage))
                 {
                     emojiImage = SplitZwjEmoji(sectionImages, emotePositionList, ref drawPos, defaultPos, bitsCount, highlightWords, textElement, emojiLookup);
-                    emojiImage ??= LookupEmojiSlow(textElement, emojiMatches);
+                    emojiImage ??= LookupEmojiSlow(textElement);
                     if (emojiImage is null)
                     {
                         nonEmojiLen += elementLength;
@@ -1379,8 +1378,6 @@ namespace TwitchDownloaderCore
         private SKImage SplitZwjEmoji(List<SectionImage> sectionImages, List<EmotePosition> emotePositionList, ref Point drawPos, Point defaultPos, int bitsCount, bool highlightWords, ReadOnlySpan<char> textElement,
             Dictionary<string, SKImage>.AlternateLookup<ReadOnlySpan<char>> emojiLookup)
         {
-            Span<char> stackSpace = stackalloc char[16];
-
             if (!textElement.Contains(ZERO_WIDTH_JOINER))
             {
                 return null;
@@ -1397,7 +1394,7 @@ namespace TwitchDownloaderCore
                 subEmoji = textElement[range];
             }
 
-            var lookupKey = subEmoji.Length <= stackSpace.Length ? stackSpace : new char[subEmoji.Length];
+            var lookupKey = subEmoji.Length <= 16 ? stackalloc char[subEmoji.Length] : new char[subEmoji.Length];
             var written = subEmoji.CopyToExcept(lookupKey, EmojiExcludeChars);
             return emojiLookup.TryGetValue(lookupKey[..written], out var emojiImage)
                 ? emojiImage
@@ -1405,32 +1402,27 @@ namespace TwitchDownloaderCore
         }
 
         [return: MaybeNull]
-        private SKImage LookupEmojiSlow(ReadOnlySpan<char> textElement, List<string> emojiMatches)
+        private SKImage LookupEmojiSlow(ReadOnlySpan<char> textElement)
         {
             var firstCodepoint = textElement.Length > 1 && char.IsHighSurrogate(textElement[0]) && char.IsLowSurrogate(textElement[1])
                 ? char.ConvertToUtf32(textElement[0], textElement[1])
                 : textElement[0];
 
-            emojiMatches.Clear();
+            var selectedEmoji = "";
             if (AllEmojiSequences.TryGetValue(firstCodepoint, out var matches))
             {
                 foreach (var emoji in matches)
                 {
-                    if (textElement.StartsWith(emoji))
+                    if (textElement.StartsWith(emoji) && emoji.Length > selectedEmoji.Length)
                     {
-                        emojiMatches.Add(emoji);
+                        selectedEmoji = emoji;
                     }
                 }
             }
 
-            var emojiMatchesCount = emojiMatches.Count;
-            if (emojiMatchesCount == 0)
-            {
-                return null;
-            }
-
-            var selectedEmoji = emojiMatches.MaxBy(x => x.Length);
-            return _emojiCache[selectedEmoji];
+            return selectedEmoji.Length > 0
+                ? _emojiCache[selectedEmoji]
+                : null;
         }
 
         private void DrawNonFontMessage(List<SectionImage> sectionImages, ref Point drawPos, Point defaultPos, ReadOnlySpan<char> fragment, bool highlightWords)
@@ -1666,28 +1658,29 @@ namespace TwitchDownloaderCore
             }
 
             // Cut in half until <= width
-            var length = text.Length;
+            var newText = text;
+            var length = newText.Length;
             do
             {
                 length /= 2;
             }
-            while (MeasureText(text[..length], textFont, isRtl, shaper) > maxWidth);
+            while (MeasureText(newText[..length], textFont, isRtl, shaper) > maxWidth);
 
             // Add chars until greater than width, then remove the last
             do
             {
                 length++;
-            } while (MeasureText(text[..length], textFont, isRtl, shaper) < maxWidth);
-            text = text[..(length - 1)];
+            } while (MeasureText(newText[..length], textFont, isRtl, shaper) < maxWidth);
+            newText = newText[..(length - 1)];
 
             // Cut at the last delimiter character if applicable
-            var delimiterIndex = text.LastIndexOfAny(delimiters);
+            var delimiterIndex = newText.LastIndexOfAny(delimiters);
             if (delimiterIndex != -1)
             {
-                return text[..(delimiterIndex + 1)];
+                newText = newText[..(delimiterIndex + 1)];
             }
 
-            return text;
+            return newText;
         }
 
         /// <summary>
@@ -1925,15 +1918,15 @@ namespace TwitchDownloaderCore
             var timestamp = new TimeSpan(0, 0, (int)comment.content_offset_seconds);
 
             const int MAX_TIMESTAMP_LENGTH = 8; // 48:00:00
-            Span<char> timestampStackSpace = stackalloc char[MAX_TIMESTAMP_LENGTH];
+            Span<char> formatBuf = stackalloc char[MAX_TIMESTAMP_LENGTH];
             ReadOnlySpan<char> formattedTimestamp = timestamp.Ticks switch
             {
                 >= 24 * TimeSpan.TicksPerHour => TimeSpanHFormat.ReusableInstance.Format(@"HH\:mm\:ss", timestamp),
-                >= 1 * TimeSpan.TicksPerHour => timestamp.TryFormat(timestampStackSpace, out var charsWritten, @"h\:mm\:ss")
-                    ? timestampStackSpace[..charsWritten]
+                >= 1 * TimeSpan.TicksPerHour => timestamp.TryFormat(formatBuf, out var charsWritten, @"h\:mm\:ss")
+                    ? formatBuf[..charsWritten]
                     : timestamp.ToString(@"h\:mm\:ss"),
-                _ => timestamp.TryFormat(timestampStackSpace, out var charsWritten, @"m\:ss")
-                    ? timestampStackSpace[..charsWritten]
+                _ => timestamp.TryFormat(formatBuf, out var charsWritten, @"m\:ss")
+                    ? formatBuf[..charsWritten]
                     : timestamp.ToString(@"m\:ss")
             };
 

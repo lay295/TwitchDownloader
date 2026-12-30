@@ -7,24 +7,33 @@ namespace TwitchDownloaderCore.Tools
     {
         public static DriveInfo GetOutputDrive(string outputPath)
         {
-            var outputDrive = DriveInfo.GetDrives()[0];
+            var path = Path.GetFullPath(outputPath);
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
 
+            DriveInfo outputDrive = null;
+            var longestMatch = -1;
             foreach (var drive in DriveInfo.GetDrives())
             {
-                if (outputPath.StartsWith(drive.Name))
-                {
-                    // In Linux, the root drive is '/' while mounted drives are located in '/mnt/' or '/run/media/'
-                    // So we need to do a length check to not misinterpret a mounted drive as the root drive
-                    if (drive.Name.Length < outputDrive.Name.Length)
-                    {
-                        continue;
-                    }
+                var mount = Path.TrimEndingDirectorySeparator(drive.Name);
 
+                if (!path.StartsWith(mount, comparison))
+                    continue;
+
+                var isBoundary = path.Length == mount.Length
+                                 || Path.EndsInDirectorySeparator(mount) // Needed for '/' on Linux
+                                 || path[mount.Length] == Path.DirectorySeparatorChar
+                                 || path[mount.Length] == Path.AltDirectorySeparatorChar;
+
+                if (isBoundary && mount.Length > longestMatch)
+                {
                     outputDrive = drive;
+                    longestMatch = mount.Length;
                 }
             }
 
-            return outputDrive;
+            return outputDrive ?? DriveInfo.GetDrives()[0];
         }
 
         /// <summary>

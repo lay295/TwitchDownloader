@@ -351,17 +351,16 @@ namespace TwitchDownloaderWPF
             if (textBox is null)
                 return;
 
-            var oldCaretPos = textBox.CaretIndex;
             if (!textBox.TryInsertAtCaret(parameter))
                 return;
 
-            if (e.ChangedButton is MouseButton.Middle && oldCaretPos != -1)
+            if (e.ChangedButton is MouseButton.Middle && textBox.CaretIndex != -1 && parameter.Contains('"'))
             {
                 // If we inserted a *_custom template, we can focus inside the quotation marks
-                var quoteIndex = parameter.LastIndexOf('"');
+                var quoteIndex = textBox.Text.AsSpan(0, textBox.CaretIndex).LastIndexOf('"');
                 if (quoteIndex != -1)
                 {
-                    textBox.CaretIndex = oldCaretPos + quoteIndex;
+                    textBox.CaretIndex = quoteIndex;
                 }
             }
 

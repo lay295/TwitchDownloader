@@ -12,19 +12,19 @@ namespace TwitchDownloaderWPF.Extensions
                 return false;
             }
 
-            var caretPos = textBox.CaretIndex;
-            if (caretPos < 0)
+            var selectionStart = textBox.SelectionStart;
+            if (selectionStart < 0)
             {
                 return false;
             }
 
             if (textBox.IsSelectionActive)
             {
-                textBox.Text = textBox.Text.Remove(caretPos, textBox.SelectionLength);
+                textBox.Text = textBox.Text.Remove(selectionStart, textBox.SelectionLength);
             }
 
-            textBox.Text = textBox.Text.Insert(caretPos, textToInsert);
-            textBox.CaretIndex = caretPos + textToInsert.Length;
+            textBox.Text = textBox.Text.Insert(selectionStart, textToInsert);
+            textBox.CaretIndex = selectionStart + textToInsert.Length;
             return true;
         }
     }

@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using TwitchDownloaderCore.Tools;
 using TwitchDownloaderWPF.Services;
 
@@ -22,15 +23,6 @@ namespace TwitchDownloaderWPF
                 GridItems.Add(new GridItem(directoryInfo));
             }
 
-            Task.Run(() =>
-            {
-                // Do this on a separate thread because there may be a lot of dirs/files to check
-                foreach (var gridItem in GridItems)
-                {
-                    _totalSize += gridItem.CalculateSize();
-                }
-            });
-
             InitializeComponent();
         }
 
@@ -42,9 +34,22 @@ namespace TwitchDownloaderWPF
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             // Do this the dumb way because bindings are annoying without view models
-            var sizeString = VideoSizeEstimator.StringifyByteCount(_totalSize);
-            TextTotalSize.Text = string.IsNullOrEmpty(sizeString) ? "0B" : sizeString;
             DataGrid.ItemsSource = GridItems;
+
+            // Do this on a separate thread because there may be a lot of dirs/files to check
+            Task.Run(() =>
+            {
+                foreach (var gridItem in GridItems)
+                {
+                    _totalSize += gridItem.CalculateSize();
+                }
+
+                Dispatcher.BeginInvoke(() =>
+                {
+                    var sizeString = VideoSizeEstimator.StringifyByteCount(_totalSize);
+                    TextTotalSize.Text = string.IsNullOrEmpty(sizeString) ? "0B" : sizeString;
+                });
+            });
         }
 
         private void OnClosing(object sender, CancelEventArgs e)

@@ -404,7 +404,6 @@ namespace TwitchDownloaderCore.Models
 
                         var separatorIndex = text.IndexOfAny("x");
                         if (separatorIndex != -1
-                            && separatorIndex != text.Length
                             && uint.TryParse(text[..separatorIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out var width)
                             && uint.TryParse(text[(separatorIndex + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var height))
                         {
@@ -538,21 +537,33 @@ namespace TwitchDownloaderCore.Models
 
         public partial record struct ByteRange
         {
+            // length[@offset]
             public static ByteRange Parse(ReadOnlySpan<char> text, ReadOnlySpan<char> keyName)
             {
                 if (text.StartsWith(keyName))
                     text = text[keyName.Length..];
 
                 var separatorIndex = text.IndexOf('@');
-                if (separatorIndex != -1
-                    && separatorIndex != text.Length
-                    && uint.TryParse(text[..separatorIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out var start)
-                    && uint.TryParse(text[(separatorIndex + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var end))
+                if (separatorIndex == -1)
+                    separatorIndex = text.Length;
+
+                if (!uint.TryParse(text[..separatorIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out var length))
+                    throw new FormatException($"Unable to parse ByteRange from {text}.");
+
+                uint offset = 0;
+                try
                 {
-                    return new ByteRange(start, end);
+                    if (separatorIndex < text.Length)
+                    {
+                        offset = uint.Parse(text[(separatorIndex + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture);
+                    }
+                }
+                catch (OverflowException)
+                {
+                    throw new FormatException($"Unable to parse ByteRange from {text}.");
                 }
 
-                throw new FormatException($"Unable to parse ByteRange from {text}.");
+                return new ByteRange(length, offset);
             }
         }
 
@@ -598,7 +609,7 @@ namespace TwitchDownloaderCore.Models
                     return intValue;
 
                 if (!strict)
-                    return default;
+                    return 0;
 
                 throw new FormatException($"Unable to parse integer from: {text}");
             }
@@ -612,7 +623,7 @@ namespace TwitchDownloaderCore.Models
                     return uIntValue;
 
                 if (!strict)
-                    return default;
+                    return 0;
 
                 throw new FormatException($"Unable to parse integer from: {text}");
             }
@@ -626,7 +637,7 @@ namespace TwitchDownloaderCore.Models
                     return decimalValue;
 
                 if (!strict)
-                    return default;
+                    return 0;
 
                 throw new FormatException($"Unable to parse decimal from: {text}");
             }
@@ -647,7 +658,7 @@ namespace TwitchDownloaderCore.Models
                     return booleanValue;
 
                 if (!strict)
-                    return default;
+                    return false;
 
                 throw new FormatException($"Unable to parse boolean from: {text}");
             }
@@ -665,7 +676,7 @@ namespace TwitchDownloaderCore.Models
                 var temp = text[keyName.Length..];
                 temp = temp[..NextKeyStart(temp)];
 
-                if (DateTimeOffset.TryParse(temp, null, DateTimeStyles.AssumeUniversal, out var dateTimeOffset))
+                if (DateTimeOffset.TryParse(temp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dateTimeOffset))
                     return dateTimeOffset;
 
                 if (!strict)

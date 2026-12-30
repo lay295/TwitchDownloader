@@ -179,7 +179,7 @@ namespace TwitchDownloaderCore
                 _progress.LogWarning($"Byte range was {map.ByteRange}, but is not yet implemented!");
             }
 
-            var destinationFile = Path.Combine(_vodCacheDir, map.Uri);
+            var destinationFile = Path.Combine(_vodCacheDir, FilenameService.ReplaceInvalidFilenameChars(map.Uri));
 
             var uri = new Uri(baseUrl, map.Uri);
             _progress.LogVerbose($"Downloading header file from '{uri}' to '{destinationFile}'");
@@ -194,6 +194,10 @@ namespace TwitchDownloaderCore
             var videoSizeInBytes = VideoSizeEstimator.EstimateVideoSize(bandwidth,
                 downloadOptions.TrimBeginning ? downloadOptions.TrimBeginningTime : TimeSpan.Zero,
                 downloadOptions.TrimEnding ? downloadOptions.TrimEndingTime : videoLength);
+
+            if (videoSizeInBytes < 1)
+                return;
+
             var tempFolderDrive = DriveHelper.GetOutputDrive(_vodCacheDir);
             var destinationDrive = DriveHelper.GetOutputDrive(downloadOptions.Filename);
 
@@ -538,16 +542,25 @@ namespace TwitchDownloaderCore
             process.Start();
             process.BeginErrorReadLine();
 
-            await using var logWriter = File.AppendText(Path.Combine(_vodCacheDir, "ffmpegLog.txt"));
-            logWriter.AutoFlush = true;
-            do // We cannot handle logging inside the ErrorDataReceived lambda because more than 1 can come in at once and cause a race condition. lay295#598
+            try
             {
-                await Task.Delay(200, cancellationToken);
-                while (!logQueue.IsEmpty && logQueue.TryDequeue(out var logMessage))
+                await using var logWriter = File.AppendText(Path.Combine(_vodCacheDir, "ffmpegLog.txt"));
+                logWriter.AutoFlush = true;
+                do // We cannot handle logging inside the ErrorDataReceived lambda because more than 1 can come in at once and cause a race condition. lay295#598
                 {
-                    await logWriter.WriteLineAsync(logMessage);
-                }
-            } while (!process.HasExited || !logQueue.IsEmpty);
+                    await Task.Delay(200, cancellationToken);
+                    while (logQueue.TryDequeue(out var logMessage))
+                    {
+                        await logWriter.WriteLineAsync(logMessage);
+                    }
+                } while (!process.HasExited || !logQueue.IsEmpty);
+            }
+            catch
+            {
+                if (!process.HasExited) process.Kill();
+
+                throw;
+            }
 
             return process.ExitCode;
 

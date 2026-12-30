@@ -7,6 +7,8 @@ namespace TwitchDownloaderCore.Tools
 {
     public static class DownloadTools
     {
+        private const long RETRY_NO_THROTTLE = int.MinValue - 1L;
+
         /// <summary>
         /// Downloads the requested <paramref name="url"/> to the <paramref name="destinationFile"/> without storing it in memory.
         /// </summary>
@@ -28,14 +30,28 @@ namespace TwitchDownloaderCore.Tools
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("deflate"));
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("br"));
 
+            var result = await DownloadFileAsyncInternal(httpClient, request, destinationFile, headerFile, throttleKib, logger, cancellationTokenSource);
+            if (result == RETRY_NO_THROTTLE)
+            {
+                // Retry without throttle if the download failed
+                result = await DownloadFileAsyncInternal(httpClient, request, destinationFile, headerFile, -1, logger, cancellationTokenSource);
+            }
+
+            return result;
+        }
+
+        private static async Task<long> DownloadFileAsyncInternal(HttpClient httpClient, HttpRequestMessage request, string destinationFile, [AllowNull] string headerFile, int throttleKib, ITaskLogger logger, CancellationTokenSource cancellationTokenSource = null)
+        {
             var cancellationToken = cancellationTokenSource?.Token ?? CancellationToken.None;
 
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
             var fileMode = FileMode.Create;
+            var headerLength = 0L;
             if (!string.IsNullOrWhiteSpace(headerFile))
             {
+                headerLength = new FileInfo(headerFile).Length;
                 await using var headerFs = new FileStream(headerFile, FileMode.Open, FileAccess.Read, FileShare.Read);
                 await using var destinationFs = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.Read);
                 await headerFs.CopyToAsync(destinationFs, cancellationToken);
@@ -53,7 +69,7 @@ namespace TwitchDownloaderCore.Tools
                 const double ONE_KIBIBYTE = 1024d;
                 cancellationTokenSource?.CancelAfter(TimeSpan.FromSeconds(Math.Max(
                     SIXTY_SECONDS,
-                    response.Content.Headers.ContentLength!.Value / ONE_KIBIBYTE / throttleKib * 8 // Allow up to 8x the shortest download time given the thread bandwidth
+                    response.Content.Headers.ContentLength.Value / ONE_KIBIBYTE / throttleKib * 8 // Allow up to 8x the shortest download time given the thread bandwidth
                 )));
             }
 
@@ -73,7 +89,7 @@ namespace TwitchDownloaderCore.Tools
                         // If we get an exception for EOF, it may be related to the throttler. Try again without it.
                         logger.LogVerbose($"Unexpected EOF, retrying without bandwidth throttle. Message: {ex.Message}");
                         await Task.Delay(2_000, cancellationToken);
-                        goto default;
+                        return RETRY_NO_THROTTLE;
                     }
                     break;
                 }
@@ -89,7 +105,9 @@ namespace TwitchDownloaderCore.Tools
             // Is there a friendlier way to do this? Yes. Does it involve creating and destroying 4,000 CancellationTokenSources that are almost never cancelled? Also Yes.
             cancellationTokenSource?.CancelAfter(TimeSpan.FromMilliseconds(uint.MaxValue - 1));
 
-            return response.Content.Headers.ContentLength ?? -1;
+            return response.Content.Headers.ContentLength.HasValue
+                ? response.Content.Headers.ContentLength.Value + headerLength
+                : -1;
         }
 
         /// <summary>
