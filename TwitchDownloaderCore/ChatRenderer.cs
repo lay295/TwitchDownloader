@@ -1292,7 +1292,6 @@ namespace TwitchDownloaderCore
 
         private void DrawEmojiMessage(List<SectionImage> sectionImages, List<EmotePosition> emotePositionList, ref Point drawPos, Point defaultPos, int bitsCount, ReadOnlySpan<char> fragment, bool highlightWords, int firstEmoji = -1)
         {
-            var emojiMatches = new List<string>();
             var emojiLookup = _emojiCache.GetAlternateLookup<ReadOnlySpan<char>>();
             Span<char> stackSpace = stackalloc char[16];
 
@@ -1328,7 +1327,7 @@ namespace TwitchDownloaderCore
                 if (!emojiLookup.TryGetValue(lookupKey[..written], out var emojiImage))
                 {
                     emojiImage = SplitZwjEmoji(sectionImages, emotePositionList, ref drawPos, defaultPos, bitsCount, highlightWords, textElement, emojiLookup);
-                    emojiImage ??= LookupEmojiSlow(textElement, emojiMatches);
+                    emojiImage ??= LookupEmojiSlow(textElement);
                     if (emojiImage is null)
                     {
                         nonEmojiLen += elementLength;
@@ -1402,32 +1401,27 @@ namespace TwitchDownloaderCore
         }
 
         [return: MaybeNull]
-        private SKImage LookupEmojiSlow(ReadOnlySpan<char> textElement, List<string> emojiMatches)
+        private SKImage LookupEmojiSlow(ReadOnlySpan<char> textElement)
         {
             var firstCodepoint = textElement.Length > 1 && char.IsHighSurrogate(textElement[0]) && char.IsLowSurrogate(textElement[1])
                 ? char.ConvertToUtf32(textElement[0], textElement[1])
                 : textElement[0];
 
-            emojiMatches.Clear();
+            var selectedEmoji = "";
             if (AllEmojiSequences.TryGetValue(firstCodepoint, out var matches))
             {
                 foreach (var emoji in matches)
                 {
-                    if (textElement.StartsWith(emoji))
+                    if (textElement.StartsWith(emoji) && emoji.Length > selectedEmoji.Length)
                     {
-                        emojiMatches.Add(emoji);
+                        selectedEmoji = emoji;
                     }
                 }
             }
 
-            var emojiMatchesCount = emojiMatches.Count;
-            if (emojiMatchesCount == 0)
-            {
-                return null;
-            }
-
-            var selectedEmoji = emojiMatches.MaxBy(x => x.Length);
-            return _emojiCache[selectedEmoji];
+            return selectedEmoji.Length > 0
+                ? _emojiCache[selectedEmoji]
+                : null;
         }
 
         private void DrawNonFontMessage(List<SectionImage> sectionImages, ref Point drawPos, Point defaultPos, ReadOnlySpan<char> fragment, bool highlightWords)
