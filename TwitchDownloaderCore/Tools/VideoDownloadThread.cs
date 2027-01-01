@@ -80,7 +80,7 @@ namespace TwitchDownloaderCore.Tools
 
             if (partState.ExpectedFileSize > 0
                 && partFi.Exists
-                && partFi.Length == partState.ExpectedFileSize + _downloadState.HeaderFileSize)
+                && partFi.Length == partState.ExpectedFileSize)
             {
                 _logger.LogWarning($"Tried to redownload already downloaded part: {videoPartName}.");
                 return true;
@@ -131,7 +131,7 @@ namespace TwitchDownloaderCore.Tools
 
                 // Check file size
                 partFi.Refresh();
-                var expectedFileSize = partState.ExpectedFileSize + _downloadState.HeaderFileSize;
+                var expectedFileSize = partState.ExpectedFileSize;
 
                 // I would love to compare hashes here, but unfortunately Twitch doesn't give us a ContentMD5 header
                 if (partFi.Length != expectedFileSize)

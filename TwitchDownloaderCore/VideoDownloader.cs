@@ -439,7 +439,7 @@ namespace TwitchDownloaderCore
                 var filePath = Path.Combine(_vodCacheDir, DownloadTools.RemoveQueryString(partName));
                 var fi = new FileInfo(filePath);
 
-                var expectedFileSize = partState.ExpectedFileSize + downloadState.HeaderFileSize;
+                var expectedFileSize = partState.ExpectedFileSize;
                 if (!fi.Exists || fi.Length == 0 || fi.Length != expectedFileSize)
                 {
                     downloadState.PartQueue.Enqueue(partName);
