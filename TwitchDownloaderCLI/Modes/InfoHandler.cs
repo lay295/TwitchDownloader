@@ -281,6 +281,9 @@ namespace TwitchDownloaderCLI.Modes
 
             if (infoClip.video != null)
             {
+                // Twitch broke clip chat offsets around December 2024/January 2025 by adding the clip duration to the VOD offset
+                // https://twitch.uservoice.com/forums/310201-chat/suggestions/49398236-chat-replay-in-twitch-clips-is-very-out-of-sync-fr
+                infoClip.videoOffsetSeconds -= infoClip.durationSeconds;
                 var videoOffset = infoClip.videoOffsetSeconds.StringifyOrDefault(x => StringifyTimestamp(TimeSpan.FromSeconds(x)), DEFAULT_STRING);
                 infoTable
                     .AddRow("VOD ID", infoClip.video.id)
