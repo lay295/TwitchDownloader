@@ -536,6 +536,9 @@ namespace TwitchDownloaderCore
                 };
                 chatRoot.video.title = clipInfoResponse.data.clip.title;
                 chatRoot.video.created_at = clipInfoResponse.data.clip.createdAt;
+                // Twitch broke clip chat offsets around December 2024/January 2025 by adding the clip duration to the VOD offset
+                // https://twitch.uservoice.com/forums/310201-chat/suggestions/49398236-chat-replay-in-twitch-clips-is-very-out-of-sync-fr
+                clipInfoResponse.data.clip.videoOffsetSeconds -= clipInfoResponse.data.clip.durationSeconds;
                 chatRoot.video.start = (double)clipInfoResponse.data.clip.videoOffsetSeconds + (downloadOptions.TrimBeginning ? downloadOptions.TrimBeginningTime : 0);
                 chatRoot.video.end = (double)clipInfoResponse.data.clip.videoOffsetSeconds + (downloadOptions.TrimEnding ? downloadOptions.TrimEndingTime : clipInfoResponse.data.clip.durationSeconds);
                 chatRoot.video.length = clipInfoResponse.data.clip.durationSeconds;
